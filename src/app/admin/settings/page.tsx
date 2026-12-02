@@ -395,7 +395,7 @@ export default function SettingsPage() {
             {showAdd && (
               <div className="bg-gray-50 rounded-lg p-4 space-y-3 border border-gray-200">
                 {(["name", "email", "password"] as const).map((f) => (
-                  <input key={f} dir={f === "name" ? undefined : "ltr"} placeholder={t.settings.staffFields[f]} aria-label={t.settings.staffFields[f]} type={f === "password" ? "password" : "text"} value={newStaff[f]} onChange={(e) => setNewStaff({ ...newStaff, [f]: e.target.value })} className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-gold" />
+                  <input key={f} dir={f === "name" ? undefined : "ltr"} placeholder={t.settings.staffFields[f]} aria-label={t.settings.staffFields[f]} type={f === "password" ? "password" : f === "email" ? "email" : "text"} value={newStaff[f]} onChange={(e) => setNewStaff({ ...newStaff, [f]: e.target.value })} className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-gold" />
                 ))}
                 {addStaffError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2">{addStaffError}</div>}
                 <div className="flex gap-2">

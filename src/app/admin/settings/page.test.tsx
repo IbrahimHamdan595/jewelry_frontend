@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import SettingsPage from "@/app/admin/settings/page";
+import en from "@/i18n/en";
 
 type SwrState = { data?: unknown; error?: unknown; isLoading?: boolean };
 const swr = vi.hoisted(() => ({ byKey: {} as Record<string, SwrState>, mutates: {} as Record<string, ReturnType<typeof vi.fn>> }));
@@ -105,5 +106,16 @@ describe("settings › auto-post toggle", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     const body = api.patch.mock.calls[0][1] as Record<string, unknown>;
     expect(body).not.toHaveProperty("accounting_auto_post_enabled");
+  });
+});
+
+describe("settings › staff", () => {
+  it("the add-cashier email box is an email field (A1)", () => {
+    swr.byKey = { [SETTINGS]: { data: base }, "/staff": { data: [] } };
+    swr.mutates = {};
+    render(<SettingsPage />);
+    fireEvent.click(screen.getByRole("button", { name: en.settings.tabStaff }));
+    fireEvent.click(screen.getByRole("button", { name: en.settings.addCashier }));
+    expect(screen.getByLabelText(en.settings.staffFields.email)).toHaveAttribute("type", "email");
   });
 });
