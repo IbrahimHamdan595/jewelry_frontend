@@ -1086,6 +1086,7 @@ export interface Translations {
     marginPct: string;
     makingUsd: string;
     qtyOnHand: string;
+    qtyEditHint: string;
     lowStockAlert: string;
     noAlert: string;
     certPlaceholder: string;
@@ -2353,6 +2354,7 @@ const en: Translations = {
     marginPct: "Margin %",
     makingUsd: "Making (USD)",
     qtyOnHand: "Quantity on hand",
+    qtyEditHint: "Quantity changes are recorded as stock adjustments.",
     lowStockAlert: "Low-stock alert at (optional)",
     noAlert: "No alert",
     certPlaceholder: "GIA-123456 (optional)",

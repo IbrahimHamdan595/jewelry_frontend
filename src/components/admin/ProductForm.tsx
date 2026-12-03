@@ -38,7 +38,8 @@ interface FormValues {
 
 interface Props {
   initial?: Product;
-  onSave: (data: FormValues & { photos: Photo[] }) => Promise<void>;
+  // on_hand_qty is left out when editing: quantity changes are stock adjustments (I2).
+  onSave: (data: Omit<FormValues, "on_hand_qty"> & { on_hand_qty?: number; photos: Photo[] }) => Promise<void>;
 }
 
 /**
@@ -192,14 +193,15 @@ export function ProductForm({ initial, onSave }: Props) {
       <form
         onSubmit={handleSubmit((data) => {
           const hasStones = data.has_stones;
+          const { on_hand_qty, ...rest } = data;
           return onSave({
-            ...data,
+            ...rest,
             // Empty min-stock field arrives as NaN — normalize to null (no alert).
             min_stock_qty:
               data.min_stock_qty == null || Number.isNaN(data.min_stock_qty)
                 ? null
                 : Number(data.min_stock_qty),
-            on_hand_qty: Number.isNaN(data.on_hand_qty) ? 0 : Number(data.on_hand_qty),
+            ...(initial ? {} : { on_hand_qty: Number.isNaN(on_hand_qty) ? 0 : Number(on_hand_qty) }),
             // Stone fields: send typed values when has_stones is true, null when false.
             stone_value_usd: hasStones ? (Number(data.stone_value_usd) || 0) : (null as any),
             stone_cost_usd: hasStones ? (Number(data.stone_cost_usd) || 0) : (null as any),
@@ -289,10 +291,18 @@ export function ProductForm({ initial, onSave }: Props) {
 
         {/* Stock (Phase 3 — products are stocked-by-quantity) */}
         <div className="grid grid-cols-2 gap-4">
-          <label className="block">
-            <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.qtyOnHand}</span>
-            <input type="number" step="1" min="0" {...register("on_hand_qty", { valueAsNumber: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />
-          </label>
+          {initial ? (
+            <div className="block">
+              <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.qtyOnHand}</span>
+              <div className="text-sm py-2.5">{initial.on_hand_qty}</div>
+              <span className="block text-xs text-gray-400">{p.qtyEditHint}</span>
+            </div>
+          ) : (
+            <label className="block">
+              <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.qtyOnHand}</span>
+              <input type="number" step="1" min="0" {...register("on_hand_qty", { valueAsNumber: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />
+            </label>
+          )}
           <label className="block">
             <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.lowStockAlert}</span>
             <input type="number" step="1" min="0" placeholder={p.noAlert} {...register("min_stock_qty", { valueAsNumber: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />

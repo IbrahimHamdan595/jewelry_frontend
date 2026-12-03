@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ProductForm } from "@/components/admin/ProductForm";
 import { LanguageProvider } from "@/context/LanguageContext";
 import en from "@/i18n/en";
@@ -15,10 +15,10 @@ vi.mock("@/hooks/useGoldRate", () => ({
 }));
 vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/lib/api-client")>()), apiFetcher: vi.fn(), uploadFile: vi.fn() }));
 
-function renderForm(lang: "en" | "ar", initial?: Product) {
+function renderForm(lang: "en" | "ar", initial?: Product, onSave = vi.fn()) {
   return render(
     <LanguageProvider initialLang={lang}>
-      <ProductForm onSave={vi.fn()} initial={initial} />
+      <ProductForm onSave={onSave} initial={initial} />
     </LanguageProvider>,
   );
 }
@@ -183,5 +183,45 @@ describe("ProductForm — 'has stones' when editing a product", () => {
   it("zeros in every stone field are not stones", () => {
     renderForm("en", product({ stone_value_usd: "0.00", stone_cost_usd: "0.00", stone_carats: "0.000", stone_count: 0, stone_cert: "", stone_note: null }));
     expect(box()).not.toBeChecked();
+  });
+});
+
+// I2: the edit form no longer sends on_hand_qty; quantity changes are stock adjustments.
+describe("ProductForm — quantity (I2)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    gold.rate = RATE;
+    swr.byKey = { "/categories": [], "/settings": { markup_k18: "0.00", markup_k21: "0.00", markup_k24: "0.00" } };
+  });
+
+  const product = {
+    id: "8f3a1c2e", code: "FN-21K-0001", name_en: "Twisted Ring", name_ar: "خاتم مجدول", category: "Rings", category_id: null,
+    karat: "K21", weight_grams: "5.000", margin_percent: "10.00", making_charge: "15.00", photos: [], is_active: true,
+    on_hand_qty: 5, min_stock_qty: null, is_used: false, cost_basis_usd: null, status: "AVAILABLE", source_ref_type: null, source_ref_id: null,
+    stone_value_usd: null, stone_cost_usd: null, stone_carats: null, stone_count: null, stone_cert: null, stone_note: null,
+    created_at: "2026-09-05T10:00:00Z", updated_at: "2026-09-05T10:00:00Z",
+  } as unknown as Product;
+
+  it("edit: the quantity is shown read-only and not sent (I2)", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderForm("en", product, onSave);
+    expect(screen.queryByLabelText(en.products.qtyOnHand)).toBeNull();
+    expect(screen.getByText("5")).toBeInTheDocument();
+    expect(screen.getByText(en.products.qtyEditHint)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: en.products.saveProduct }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty("on_hand_qty");
+  });
+
+  it("new: the quantity input is sent", async () => {
+    // A category list renders the select, so no typed category is needed to submit.
+    swr.byKey = { ...swr.byKey, "/categories": [{ id: "c1", name_en: "Rings", name_ar: "خواتم" }] };
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderForm("en", undefined, onSave);
+    fireEvent.change(screen.getByLabelText(en.common.nameEn), { target: { value: "Plain Band" } });
+    fireEvent.change(screen.getByLabelText(en.products.qtyOnHand), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: en.products.saveProduct }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0].on_hand_qty).toBe(3);
   });
 });

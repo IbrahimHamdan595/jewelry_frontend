@@ -1086,6 +1086,7 @@ const ar: Translations = {
     marginPct: "هامش الربح %",
     makingUsd: "المصنعية (دولار)",
     qtyOnHand: "الكمية المتوفرة",
+    qtyEditHint: "تُسجَّل تغييرات الكمية كتسويات مخزون.",
     lowStockAlert: "تنبيه انخفاض المخزون عند (اختياري)",
     noAlert: "بدون تنبيه",
     certPlaceholder: "GIA-123456 (اختياري)",
