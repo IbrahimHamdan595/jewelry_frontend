@@ -1,4 +1,7 @@
 "use client";
+import { useEffect, useState } from "react";
+import { canAccess } from "@/lib/access";
+import { getStoredUser } from "@/lib/auth";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { api } from "@/lib/api-client";
 import { useLang } from "@/context/LanguageContext";
@@ -22,6 +25,10 @@ export function GoldRateCard({ compact = false }: { compact?: boolean }) {
   const { formatDateTime } = useFormat();
   const { rate, refresh, error, isValidating } = useGoldRate();
   const { t } = useLang();
+  // the server re-pull is admin-only (403 for anyone else), so only an admin is offered it; hidden until the user is read
+  const [user, setUser] = useState<ReturnType<typeof getStoredUser>>(null);
+  useEffect(() => { setUser(getStoredUser()); }, []);
+  const canRefresh = !!user && canAccess(user.role, "/admin");
 
   if (!rate) {
     if (error) {
@@ -93,7 +100,7 @@ export function GoldRateCard({ compact = false }: { compact?: boolean }) {
               <RetryButton variant="dark" onRetry={() => refresh()} retrying={isValidating} className="ms-1" />
             </>
           ) : (
-            isStale && (
+            isStale && canRefresh && (
               <button
                 onClick={serverRefresh}
                 className="ms-2 text-[10px] uppercase tracking-wider text-yellow-400 hover:text-yellow-300 underline"
@@ -121,9 +128,11 @@ export function GoldRateCard({ compact = false }: { compact?: boolean }) {
         isStale && (
           <div className="flex items-center gap-2 bg-yellow-900/30 border border-yellow-600/40 rounded px-3 py-2 text-yellow-400 text-xs">
             <span>{t.goldRate.olderThan15}</span>
-            <button onClick={serverRefresh} className="ms-auto uppercase underline hover:no-underline">
-              {t.goldRate.refresh}
-            </button>
+            {canRefresh && (
+              <button onClick={serverRefresh} className="ms-auto uppercase underline hover:no-underline">
+                {t.goldRate.refresh}
+              </button>
+            )}
           </div>
         )
       )}

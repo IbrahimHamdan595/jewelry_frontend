@@ -14,6 +14,8 @@ type HookValue = {
 
 const hook = vi.hoisted(() => ({ value: {} as HookValue }));
 vi.mock("@/hooks/useGoldRate", () => ({ useGoldRate: () => hook.value }));
+const auth = vi.hoisted(() => ({ role: "ADMIN" as string | null }));
+vi.mock("@/lib/auth", () => ({ getStoredUser: () => (auth.role ? { role: auth.role } : null) }));
 vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/lib/api-client")>()), api: { post: vi.fn(() => Promise.resolve()) } }));
 
 const rate: GoldRate = {
@@ -91,6 +93,22 @@ describe("GoldRateCard", () => {
     render(<GoldRateCard />);
     expect(screen.getByText(/live/i)).toBeInTheDocument();
     expect(screen.queryByText(/feed down/i)).toBeNull();
+  });
+
+  it.each([
+    ["full", false],
+    ["compact", true],
+  ])("%s card: the Refresh button is hidden for a cashier and shown for an admin", (_name, compact) => {
+    setHook({ rate: { ...rate, is_stale: true } });
+    auth.role = "CASHIER";
+    const cashier = render(<GoldRateCard compact={compact} />);
+    expect(screen.getAllByText(/stale|older/i).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
+    cashier.unmount();
+
+    auth.role = "ADMIN";
+    render(<GoldRateCard compact={compact} />);
+    expect(screen.getByRole("button", { name: /refresh/i })).toBeInTheDocument();
   });
 
   it("still shows STALE when the server flags the rate as stale", () => {
