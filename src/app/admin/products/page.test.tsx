@@ -5,6 +5,7 @@ import { LanguageProvider } from "@/context/LanguageContext";
 import ar from "@/i18n/ar";
 import en from "@/i18n/en";
 import { api as apiMock, ApiError } from "@/lib/api-client";
+import { calculatePrice } from "@/lib/utils";
 
 const product = (over: Record<string, unknown>) => ({
   id: "p1", code: "RNG-0042", name_en: "Twisted Ring", name_ar: "خاتم مجدول", category: "Rings", category_id: "c1",
@@ -15,8 +16,9 @@ const product = (over: Record<string, unknown>) => ({
 });
 const list = { items: [product({}), product({ id: "p2", code: "BRC-0007", name_en: "Rope Bracelet", is_active: false, is_used: false, status: "AVAILABLE", stone_value_usd: null, on_hand_qty: 5, min_stock_qty: null })], total: 45, page: 1, page_size: 20 };
 const mutate = vi.hoisted(() => vi.fn());
+const settings = vi.hoisted(() => ({ value: { markup_k18: 0, markup_k21: 0, markup_k24: 0 } }));
 vi.mock("swr", () => ({
-  default: (key: string) => ({ data: key === "/categories" ? [{ id: "c1", name_en: "Rings", name_ar: "خواتم" }] : key?.startsWith("/products") ? list : undefined, error: undefined, isLoading: false, isValidating: false, mutate }),
+  default: (key: string) => ({ data: key === "/categories" ? [{ id: "c1", name_en: "Rings", name_ar: "خواتم" }] : key === "/settings" ? settings.value : key?.startsWith("/products") ? list : undefined, error: undefined, isLoading: false, isValidating: false, mutate }),
 }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/admin/products" }));
 const gold = vi.hoisted(() => ({ rate: { rate_24k: 100 } as unknown }));
@@ -99,20 +101,30 @@ describe("products list in English is unchanged", () => {
 // NEX-54: the Live Price column is computed from GET /gold-price, whose rates are
 // moving from JSON numbers to exact decimal strings.
 describe("products list — live price from a string or a number rate (NEX-54)", () => {
-  afterEach(() => { gold.rate = { rate_24k: 100 }; });
+  afterEach(() => { gold.rate = { rate_24k: 100 }; settings.value = { markup_k18: 0, markup_k21: 0, markup_k24: 0 }; });
 
   const livePrices = () => screen.getAllByRole("row").slice(1).map((row) => row.querySelectorAll("td")[7].textContent);
 
   it("prices every row identically for both shapes", () => {
-    // 141.66 × 0.875 × 4.25 g = 526.80 → +10% = 579.48 → + $15 making = 594.48
+    // 141.66 × 0.875 × 4.25 g = 526.80 → +10% = 579.48 → + $15 making + $120 stone = 714.48
     gold.rate = { rate_24k: 141.66 };
     const numeric = renderPage("en");
-    expect(livePrices()).toEqual(["$594.48", "$594.48"]);
+    expect(livePrices()).toEqual(["$714.48", "$594.48"]);
     numeric.unmount();
 
     gold.rate = { rate_24k: "141.66" };
     renderPage("en");
-    expect(livePrices()).toEqual(["$594.48", "$594.48"]);
+    expect(livePrices()).toEqual(["$714.48", "$594.48"]);
+  });
+
+  it("adds the stone value and the karat markup, like the form preview and the till lookup", () => {
+    settings.value = { markup_k18: 0, markup_k21: 2, markup_k24: 0 };
+    gold.rate = { rate_24k: 141.66 };
+    renderPage("en");
+    // (141.66 × 0.875 + $2) × 4.25 g = 535.30 → +10% = 588.83 → + $15 making + $120 stone = 723.83
+    const withBoth = calculatePrice({ rate24k: 141.66, karat: "K21", weightGrams: 4.25, marginPercent: 10, makingCharge: 15, karatMarkup: 2, stoneValue: 120 });
+    expect(withBoth.finalPrice).toBe(723.83);
+    expect(livePrices()).toEqual(["$723.83", "$603.83"]);
   });
 
   it("shows the missing-amount dash, never a price built on zero, when the rate cannot be read", () => {

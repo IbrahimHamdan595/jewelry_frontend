@@ -10,8 +10,8 @@ import { ErrorRow } from "@/components/ui/error-state";
 import { formatUSD } from "@/lib/utils";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { KaratBadge } from "@/components/shared/KaratBadge";
-import { calculatePrice, cn, toFiniteNumber } from "@/lib/utils";
-import type { ProductListResponse, Category, Product } from "@/types/api";
+import { calculatePrice, cn, karatMarkups, toFiniteNumber } from "@/lib/utils";
+import type { ProductListResponse, Category, Product, Settings } from "@/types/api";
 import { UnitCatalog, StockAdjustDialog } from "@/components/admin/UnitCatalog";
 import { ConfirmDeleteDialog } from "@/components/admin/ConfirmDeleteDialog";
 import { useLang } from "@/context/LanguageContext";
@@ -107,6 +107,8 @@ function ProductsTab() {
   const [adjusting, setAdjusting] = useState<Product | null>(null);
 
   const { data: categories } = useSWR<Category[]>("/categories", apiFetcher);
+  const { data: settings } = useSWR<Settings>("/settings", apiFetcher);
+  const markupMap = karatMarkups(settings);
 
   const params = new URLSearchParams({ search, karat, page: String(page) });
   if (categoryId) params.set("category_id", categoryId);
@@ -183,7 +185,7 @@ function ProductsTab() {
               {!error && !data && <TableSkeleton cols={10} />}
               {data?.items.map((p) => {
                 const heroUrl = p.photos?.find(x => x.isHero)?.url ?? p.photos?.[0]?.url;
-                const priced = rate24k !== null ? calculatePrice({ rate24k, karat: p.karat, weightGrams: Number(p.weight_grams), marginPercent: Number(p.margin_percent), makingCharge: Number(p.making_charge) }) : null;
+                const priced = rate24k !== null ? calculatePrice({ rate24k, karat: p.karat, weightGrams: Number(p.weight_grams), marginPercent: Number(p.margin_percent), makingCharge: Number(p.making_charge), karatMarkup: markupMap[p.karat] ?? 0, stoneValue: toFiniteNumber(p.stone_value_usd) ?? 0 }) : null;
                 return (
                   <tr key={p.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
                     <td className="px-4 py-3">

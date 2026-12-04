@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { ImagePlus, Star, Trash2, Loader2 } from "lucide-react";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { apiFetcher, uploadFile, errorMessage } from "@/lib/api-client";
-import { calculatePrice, formatUSD, KARAT_LABEL, toFiniteNumber } from "@/lib/utils";
+import { calculatePrice, formatUSD, karatMarkups, KARAT_LABEL, toFiniteNumber } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
 import type { Category, Product, Settings } from "@/types/api";
 
@@ -120,11 +120,7 @@ export function ProductForm({ initial, onSave }: Props) {
 
   const watched = useWatch({ control });
 
-  const markupMap: Record<string, number> = {
-    K18: Number(settings?.markup_k18 ?? 0),
-    K21: Number(settings?.markup_k21 ?? 0),
-    K24: Number(settings?.markup_k24 ?? 0),
-  };
+  const markupMap = karatMarkups(settings);
 
   // The rate arrives as a decimal string or a number (NEX-54); read it once.
   // No readable rate means no preview at all, never a price built on zero.
