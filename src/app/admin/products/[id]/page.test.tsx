@@ -180,6 +180,24 @@ describe("melt dialog: how many pieces (I3)", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 1, override_weight_grams: null, override_karat: null, notes: null }));
   });
 
+  it("1.5 pieces never reads 'for all 1.5 pieces'", () => {
+    renderPage("en", product({ on_hand_qty: 5 }));
+    fireEvent.click(screen.getByRole("button", { name: "Melt" }));
+    fireEvent.change(screen.getByLabelText("Pieces to melt"), { target: { value: "1.5" } });
+    expect(screen.queryByLabelText(/Scale reading/)).toBeNull();
+  });
+
+  it("while the request is pending: Cancel is disabled and a double click posts once", () => {
+    api.post.mockReturnValueOnce(new Promise(() => {}) as never);
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: "Melt" }));
+    const confirm = screen.getByRole("button", { name: "Confirm melt" });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
+
   it("speaks Arabic with no English left in the pieces box", () => {
     const { container } = renderPage("ar", product({ on_hand_qty: 5 }));
     fireEvent.click(screen.getByRole("button", { name: ar.products.melt }));

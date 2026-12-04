@@ -203,7 +203,7 @@ export default function LotsPage() {
                       {lot.is_depleted ? l.depleted : l.active}
                     </span>
                   </td>
-                  <td className="px-4 py-3 flex items-center gap-3">
+                  <td className="px-4 py-3"><div className="flex items-center gap-3">
                     {/* The API sends Decimals as strings ("9.600"): compare numbers. */}
                     {lot.source === "MELT" && !lot.is_depleted && Number(lot.weight_remaining_grams) === Number(lot.weight_grams) && (
                       <button
@@ -224,7 +224,7 @@ export default function LotsPage() {
                     >
                       <Sliders className="w-4 h-4" aria-hidden />
                     </button>
-                  </td>
+                  </div></td>
                 </tr>
               ))
             )}
@@ -307,6 +307,7 @@ function UndoMeltDialog({
         <div className="flex justify-end gap-2 pt-1">
           <button
             onClick={onClose}
+            disabled={saving}
             className="px-4 py-2 border border-gray-200 text-sm rounded hover:bg-gray-50 transition-colors"
           >
             {t.common.cancel}

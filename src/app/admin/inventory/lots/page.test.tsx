@@ -253,6 +253,10 @@ describe("undo a melt (I3)", () => {
       melt("b1c2d3e4bbbb2222cccc3333dddd4444", { weight_remaining_grams: "4.000" }),
       melt("c1d2e3f4bbbb2222cccc3333dddd4444", { is_depleted: true }),
       { ...ALL_LOTS[0], id: "d1e2f3a4bbbb2222cccc3333dddd4444", source: "SEED", weight_remaining_grams: "20.000" },
+      // Same number, different text: only a Number() compare shows Undo here.
+      melt("e1f2a3b4bbbb2222cccc3333dddd4444", { weight_grams: "9.6" }),
+      // Nearly the same: no Undo.
+      melt("f1a2b3c4bbbb2222cccc3333dddd4444", { weight_grams: "9.601" }),
     ];
     vi.mocked(api.post).mockReset();
     mocks.mutate.mockClear();
@@ -261,7 +265,9 @@ describe("undo a melt (I3)", () => {
   it("Undo melt shows only on a whole MELT lot and posts {reason}", async () => {
     renderPage("en");
     fireEvent.click(screen.getByLabelText(en.lots.includeDepleted));
-    expect(screen.getAllByRole("button", { name: /^Undo melt/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Undo melt/ }).map((b) => b.getAttribute("aria-label"))).toEqual([
+      en.lots.undoMeltLot("K18", "a1b2c3d4"), en.lots.undoMeltLot("K18", "e1f2a3b4"),
+    ]);
     fireEvent.click(screen.getByRole("button", { name: en.lots.undoMeltLot("K18", "a1b2c3d4") }));
     const confirm = screen.getByRole("button", { name: en.lots.undoConfirm });
     expect(confirm).toBeDisabled();
@@ -281,6 +287,40 @@ describe("undo a melt (I3)", () => {
     fireEvent.click(screen.getByRole("button", { name: en.lots.undoConfirm }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The new lot has already been used");
     expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  it("reason bounds: 3 characters enough, blanks not, posted trimmed, input capped at 500", async () => {
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: en.lots.undoMeltLot("K18", "a1b2c3d4") }));
+    const reason = screen.getByLabelText(en.lots.reason);
+    const confirm = screen.getByRole("button", { name: en.lots.undoConfirm });
+    expect(reason).toHaveAttribute("maxlength", "500");
+    for (const [text, enabled] of [["abc", true], ["   ", false], ["  a  ", false]] as const) {
+      fireEvent.change(reason, { target: { value: text } });
+      expect(confirm.hasAttribute("disabled"), text).toBe(!enabled);
+    }
+    fireEvent.change(reason, { target: { value: "  abc  " } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/melts/${WHOLE}/undo`, { reason: "abc" }));
+  });
+
+  it("while the request is pending: Cancel is disabled and a double click posts once", async () => {
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}));
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: en.lots.undoMeltLot("K18", "a1b2c3d4") }));
+    fireEvent.change(screen.getByLabelText(en.lots.reason), { target: { value: "wrong scale" } });
+    const confirm = screen.getByRole("button", { name: en.lots.undoConfirm });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: en.common.cancel })).toBeDisabled();
+  });
+
+  it("keeps the table cell a cell: the buttons sit in a flex div inside the td", () => {
+    renderPage("en");
+    const td = screen.getByRole("button", { name: en.lots.undoMeltLot("K18", "a1b2c3d4") }).closest("td") as HTMLElement;
+    expect(td).not.toHaveClass("flex");
+    expect(td.firstElementChild).toHaveClass("flex");
   });
 
   it("is translated in Arabic", () => {

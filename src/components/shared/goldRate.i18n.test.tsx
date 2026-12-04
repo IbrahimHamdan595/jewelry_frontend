@@ -13,6 +13,8 @@ import type { GoldRate } from "@/types/api";
 type HookValue = { rate?: GoldRate; error?: Error; isLoading: boolean; isValidating: boolean; refresh: () => Promise<unknown> };
 const hook = vi.hoisted(() => ({ value: {} as HookValue }));
 vi.mock("@/hooks/useGoldRate", () => ({ useGoldRate: () => hook.value }));
+const auth = vi.hoisted(() => ({ role: "ADMIN" as string | null }));
+vi.mock("@/lib/auth", () => ({ getStoredUser: () => (auth.role ? { role: auth.role } : null) }));
 vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/lib/api-client")>()), api: { post: vi.fn(() => Promise.resolve()) } }));
 
 // GoldRateOut as GET /gold-price sends it; `source` is "live" or "override".
@@ -40,6 +42,16 @@ const englishLeft = (root: HTMLElement, keep: RegExp) =>
 const KARAT_CODES = /\b(K?\d\dK?)\b/g;
 
 describe("GoldRateCard in Arabic (NEX-64)", () => {
+  beforeEach(() => { auth.role = "ADMIN"; });
+  it("full card: a non-admin sees the stale strip but no Refresh button", () => {
+    auth.role = "CASHIER";
+    setRate({ is_stale: true });
+    const { container } = inArabic(<GoldRateCard />);
+    expect(screen.getByText(ar.goldRate.stale)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: ar.goldRate.refresh })).toBeNull();
+    expect(englishLeft(container, KARAT_CODES)).toEqual([]);
+  });
+
   it("full card: status, unit captions and the stale strip are translated", () => {
     setRate({ is_stale: true });
     const { container } = inArabic(<GoldRateCard />);

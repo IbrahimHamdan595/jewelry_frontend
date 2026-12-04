@@ -249,7 +249,7 @@ function MeltProductDialog({
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{qty > 1 ? pr.meltWeightAll(qty) : pr.overrideWeight}</span>
+            <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{qtyOk && qty > 1 ? pr.meltWeightAll(qty) : pr.overrideWeight}</span>
             <input
               type="number"
               step="0.001"
@@ -284,7 +284,7 @@ function MeltProductDialog({
         {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3">{error}</div>}
 
         <div className="flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 border border-gray-200 text-sm rounded hover:bg-gray-50">{t.common.cancel}</button>
+          <button onClick={onClose} disabled={saving} className="px-4 py-2 border border-gray-200 text-sm rounded hover:bg-gray-50 disabled:opacity-60">{t.common.cancel}</button>
           <button
             onClick={submit}
             disabled={saving || !qtyOk}
