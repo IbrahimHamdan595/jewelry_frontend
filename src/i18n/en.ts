@@ -1558,7 +1558,7 @@ const en: Translations = {
     adjustFailed: "Adjustment failed",
     undoMeltLot: (karat, lotId) => `Undo melt: ${karat} lot ${lotId}`,
     undoMeltTitle: "Undo melt",
-    undoMeltHint: "Puts the melted pieces back and removes the new lot. Allowed only while none of the new lot has been used.",
+    undoMeltHint: "Puts the melted pieces back, empties the new lot and reverses its books entry. Allowed only while none of the new lot has been used.",
     undoConfirm: "Undo melt",
     undoFailed: "Could not undo the melt",
   },
