@@ -34,6 +34,12 @@ export default function TrialBalancePage() {
     finally { setRunning(false); }
   }
 
+  async function dl() {
+    setError(null);
+    try { await downloadFile(`/accounting/trial-balance?as_of=${asOf}&format=xlsx`, `trial-balance-${asOf}.xlsx`); }
+    catch (e) { setError(errorMessage(e, t.errors.downloadFailed)); }
+  }
+
   const balanced = tb ? tb.balanced && tb.metal_balanced : false;
 
   return (
@@ -54,10 +60,7 @@ export default function TrialBalancePage() {
         <Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} className="w-44" />
         <Button onClick={load} disabled={running}>{c.run}</Button>
         {tb && (
-          <Button variant="outline" onClick={() => downloadFile(
-            `/accounting/trial-balance?as_of=${asOf}&format=xlsx`, `trial-balance-${asOf}.xlsx`)}>
-            {c.downloadExcel}
-          </Button>
+          <Button variant="outline" onClick={dl}>{c.downloadExcel}</Button>
         )}
       </ActionBar>
 
