@@ -249,9 +249,11 @@ function ProductsTab() {
                       <div className="flex items-center gap-2">
                         <Link href={`/admin/products/${p.id}`} aria-label={t.common.edit} className="text-gray-400 hover:text-gold transition-colors"><Edit2 className="w-4 h-4" aria-hidden /></Link>
                         <button
+                          type="button"
                           onClick={() => setAdjusting(p)}
-                          className="text-gray-400 hover:text-gold transition-colors"
-                          title={t.unitCatalog.adjustStock}
+                          disabled={p.status === "MELTED"}
+                          className="text-gray-400 hover:text-gold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                          title={p.status === "MELTED" ? pr.meltedNoAdjust : t.unitCatalog.adjustStock}
                           aria-label={t.unitCatalog.rowAction(t.unitCatalog.adjustStock, p.code)}
                         >
                           <Sliders className="w-4 h-4" aria-hidden />

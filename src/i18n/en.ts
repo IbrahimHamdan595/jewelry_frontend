@@ -1124,6 +1124,7 @@ export interface Translations {
     usedBadge: string;
     status: { AVAILABLE: string; SOLD: string; MELTED: string; RESERVED: string; INACTIVE: string };
     lowStock: string;
+    meltedNoAdjust: string;
     activate: string;
     deactivate: string;
     deleteFailed: string;
@@ -2392,6 +2393,7 @@ const en: Translations = {
     usedBadge: "USED",
     status: { AVAILABLE: "AVAILABLE", SOLD: "SOLD", MELTED: "MELTED", RESERVED: "RESERVED", INACTIVE: "INACTIVE" },
     lowStock: "low",
+    meltedNoAdjust: "Melted products cannot be adjusted",
     activate: "Activate",
     deactivate: "Deactivate",
     deleteFailed: "Delete failed",

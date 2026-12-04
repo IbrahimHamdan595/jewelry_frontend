@@ -159,10 +159,19 @@ describe("products list — adjust a product's stock (I2)", () => {
   it.each([
     [409, "Cannot adjust RNG-0042: it was melted."],
     [422, "Adjustment would push on_hand_qty below zero: current 1, delta -5"],
-  ])("a %i from the backend shows its text in the dialog", async (status, detail) => {
+  ])("a %i from the backend shows its text in the dialog (mocked ApiError)", async (status, detail) => {
     post.mockRejectedValue(new ApiError(status, detail));
     openAndFill();
     expect(await screen.findByRole("alert")).toHaveTextContent(detail);
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("a MELTED row has a disabled adjust button", () => {
+    list.items[0] = product({ status: "MELTED" });
+    renderPage("en");
+    const btn = screen.getByRole("button", { name: en.unitCatalog.rowAction(en.unitCatalog.adjustStock, "RNG-0042") });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute("title", en.products.meltedNoAdjust);
+    list.items[0] = product({});
   });
 });

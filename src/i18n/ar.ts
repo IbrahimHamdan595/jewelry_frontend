@@ -1124,6 +1124,7 @@ const ar: Translations = {
     usedBadge: "مستعمل",
     status: { AVAILABLE: "متاح", SOLD: "مباع", MELTED: "مصهور", RESERVED: "محجوز", INACTIVE: "غير نشط" },
     lowStock: "منخفض",
+    meltedNoAdjust: "لا يمكن تعديل مخزون المنتجات المذابة",
     activate: "تفعيل",
     deactivate: "إيقاف",
     deleteFailed: "تعذّر الحذف",
