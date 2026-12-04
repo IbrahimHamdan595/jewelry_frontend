@@ -266,6 +266,11 @@ const ar: Translations = {
     notesPlaceholder: "ماذا حدث؟",
     apply: "تطبيق",
     adjustFailed: "فشل التعديل",
+    undoMeltLot: (karat, lotId) => `التراجع عن الصهر: دفعة ${karat} \u2066${lotId}\u2069`,
+    undoMeltTitle: "التراجع عن الصهر",
+    undoMeltHint: "يعيد القطع المصهورة ويحذف الدفعة الجديدة. مسموح فقط ما دامت الدفعة الجديدة لم تُستخدم.",
+    undoConfirm: "تراجع عن الصهر",
+    undoFailed: "تعذّر التراجع عن الصهر",
   },
 
   // المخزون › إعادة الشراء. Arrows point left: in RTL "←" is the forward direction.
@@ -1144,7 +1149,9 @@ const ar: Translations = {
     meltFailed: "تعذّر الصهر",
     meltHeading: (code) => `صهر ${code}`,
     meltCurrent: (karat, weight) => `الحالي: ${karat} · ${weight}غ.`,
-    meltStatusNote: (status) => `ستتحول حالة المنتج إلى ${status}؛ وتُنشأ دفعة جديدة.`,
+    meltStatusNote: (status) => `تتحول حالة القطعة إلى ${status} فقط عند صهر القطعة الأخيرة؛ وتُنشأ دفعة جديدة.`,
+    meltQuantity: "عدد القطع المراد صهرها",
+    meltWeightAll: (n) => `قراءة الميزان لجميع القطع (${n})`,
     overrideWeight: "وزن بديل (غ)",
     overrideKarat: "عيار بديل",
     keep: (value) => `(إبقاء ${value})`,

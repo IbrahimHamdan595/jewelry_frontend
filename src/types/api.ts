@@ -286,8 +286,8 @@ export interface DashboardData {
 export interface Lot {
   id: string;
   karat: Karat;
-  weight_grams: number;
-  weight_remaining_grams: number;
+  weight_grams: string;
+  weight_remaining_grams: string;
   source: LotSource;
   source_ref_type: string | null;
   source_ref_id: string | null;

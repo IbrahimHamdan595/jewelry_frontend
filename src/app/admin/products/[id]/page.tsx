@@ -188,11 +188,16 @@ function MeltProductDialog({
   // keeps its monospace styling wherever the language puts it. A translated
   // status is a word, not a machine value: monospace in LTR only.
   const [beforeStatus, afterStatus = ""] = pr.meltStatusNote("\u0000").split("\u0000");
+  const [pieces, setPieces] = useState("1");
   const [overrideWeight, setOverrideWeight] = useState("");
   const [overrideKarat, setOverrideKarat] = useState<Karat | "">("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const qty = Number(pieces);
+  const qtyOk = Number.isInteger(qty) && qty >= 1 && qty <= product.on_hand_qty;
+  const unitWeight = Number(product.weight_grams);
 
   async function submit() {
     setSaving(true);
@@ -200,6 +205,7 @@ function MeltProductDialog({
     try {
       await api.post("/melts", {
         product_id: product.id,
+        quantity: qty,
         override_weight_grams: overrideWeight || null,
         override_karat: overrideKarat || null,
         notes: notes || null,
@@ -226,15 +232,30 @@ function MeltProductDialog({
           </div>
         </div>
 
+        {product.on_hand_qty > 1 && (
+          <label className="block">
+            <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{pr.meltQuantity}</span>
+            <input
+              type="number"
+              min={1}
+              max={product.on_hand_qty}
+              step={1}
+              value={pieces}
+              onChange={(e) => setPieces(e.target.value)}
+              className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
+            />
+          </label>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{pr.overrideWeight}</span>
+            <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{qty > 1 ? pr.meltWeightAll(qty) : pr.overrideWeight}</span>
             <input
               type="number"
               step="0.001"
               value={overrideWeight}
               onChange={(e) => setOverrideWeight(e.target.value)}
-              placeholder={pr.keep(Number(product.weight_grams).toFixed(3))}
+              placeholder={pr.keep((unitWeight * (qtyOk ? qty : 1)).toFixed(3))}
               className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
             />
           </label>
@@ -266,7 +287,7 @@ function MeltProductDialog({
           <button onClick={onClose} className="px-4 py-2 border border-gray-200 text-sm rounded hover:bg-gray-50">{t.common.cancel}</button>
           <button
             onClick={submit}
-            disabled={saving}
+            disabled={saving || !qtyOk}
             className="flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm rounded disabled:opacity-60"
           >
             <Flame className="w-4 h-4" />

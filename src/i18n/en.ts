@@ -256,6 +256,11 @@ export interface Translations {
     notesPlaceholder: string;
     apply: string;
     adjustFailed: string;
+    undoMeltLot: (karat: string, lotId: string) => string;
+    undoMeltTitle: string;
+    undoMeltHint: string;
+    undoConfirm: string;
+    undoFailed: string;
   };
 
   // Inventory › Buybacks. `kinds` labels the filter; `kindPills` labels the
@@ -1150,6 +1155,8 @@ export interface Translations {
     keep: (value: string) => string;
     melting: string;
     confirmMelt: string;
+    meltQuantity: string;
+    meltWeightAll: (n: number) => string;
   };
 
   accounting: {
@@ -1549,6 +1556,11 @@ const en: Translations = {
     notesPlaceholder: "What happened?",
     apply: "Apply",
     adjustFailed: "Adjustment failed",
+    undoMeltLot: (karat, lotId) => `Undo melt: ${karat} lot ${lotId}`,
+    undoMeltTitle: "Undo melt",
+    undoMeltHint: "Puts the melted pieces back and removes the new lot. Allowed only while none of the new lot has been used.",
+    undoConfirm: "Undo melt",
+    undoFailed: "Could not undo the melt",
   },
 
   buybacks: {
@@ -2413,7 +2425,9 @@ const en: Translations = {
     meltFailed: "Melt failed",
     meltHeading: (code) => `Melt ${code}`,
     meltCurrent: (karat, weight) => `Current: ${karat} · ${weight}g.`,
-    meltStatusNote: (status) => `Product status will flip to ${status}; a new lot is created.`,
+    meltStatusNote: (status) => `The item turns ${status} only when the last piece is melted; a new lot is created.`,
+    meltQuantity: "Pieces to melt",
+    meltWeightAll: (n) => `Scale reading for all ${n} pieces`,
     overrideWeight: "Override weight (g)",
     overrideKarat: "Override karat",
     keep: (value) => `(keep ${value})`,

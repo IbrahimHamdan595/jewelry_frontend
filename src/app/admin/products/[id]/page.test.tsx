@@ -117,7 +117,7 @@ describe("product detail in Arabic (NEX-64)", () => {
     fireEvent.change(screen.getByLabelText(ar.products.overrideKarat), { target: { value: "K18" } });
     fireEvent.change(screen.getByLabelText(ar.zakat.notesOptional), { target: { value: "VS1 clarity" } });
     fireEvent.click(screen.getByRole("button", { name: ar.products.confirmMelt }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", override_weight_grams: "4.1", override_karat: "K18", notes: "VS1 clarity" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 1, override_weight_grams: "4.1", override_karat: "K18", notes: "VS1 clarity" }));
   });
 });
 
@@ -139,11 +139,52 @@ describe("product detail in English is unchanged", () => {
     fireEvent.click(screen.getByRole("button", { name: "Melt" }));
     expect(screen.getByText("Melt RNG-0042")).toBeInTheDocument();
     expect(screen.getByText("MELTED").parentElement).toHaveTextContent(
-      "Current: K21 · 4.250g. Product status will flip to MELTED; a new lot is created.",
+      "Current: K21 · 4.250g. The item turns MELTED only when the last piece is melted; a new lot is created.",
     );
     expect(screen.getByLabelText("Override weight (g)")).toHaveAttribute("placeholder", "(keep 4.250)");
     expect(screen.getByRole("option", { name: "(keep K21)" })).toBeInTheDocument();
     expect(screen.getByLabelText("Notes (optional)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirm melt" })).toBeInTheDocument();
+  });
+});
+
+describe("melt dialog: how many pieces (I3)", () => {
+  beforeEach(() => api.post.mockClear());
+
+  it("melting 2 of 5 posts {product_id, quantity: 2, override_weight_grams: null, override_karat: null, notes: null} and the placeholder reads 9.600", async () => {
+    renderPage("en", product({ on_hand_qty: 5, weight_grams: 4.8 }));
+    fireEvent.click(screen.getByRole("button", { name: "Melt" }));
+    const pieces = screen.getByLabelText("Pieces to melt");
+    expect(pieces).toHaveAttribute("min", "1");
+    expect(pieces).toHaveAttribute("max", "5");
+    expect(pieces).toHaveValue(1);
+    expect(screen.getByLabelText("Override weight (g)")).toHaveAttribute("placeholder", "(keep 4.800)");
+    fireEvent.change(pieces, { target: { value: "2" } });
+    expect(screen.getByLabelText("Scale reading for all 2 pieces")).toHaveAttribute("placeholder", "(keep 9.600)");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm melt" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 2, override_weight_grams: null, override_karat: null, notes: null }));
+  });
+
+  it("refuses a count above what is on hand", () => {
+    renderPage("en", product({ on_hand_qty: 5 }));
+    fireEvent.click(screen.getByRole("button", { name: "Melt" }));
+    fireEvent.change(screen.getByLabelText("Pieces to melt"), { target: { value: "6" } });
+    expect(screen.getByRole("button", { name: "Confirm melt" })).toBeDisabled();
+  });
+
+  it("a single piece shows no pieces box and posts quantity 1", async () => {
+    renderPage("en", product({ on_hand_qty: 1 }));
+    fireEvent.click(screen.getByRole("button", { name: "Melt" }));
+    expect(screen.queryByLabelText("Pieces to melt")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm melt" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 1, override_weight_grams: null, override_karat: null, notes: null }));
+  });
+
+  it("speaks Arabic with no English left in the pieces box", () => {
+    const { container } = renderPage("ar", product({ on_hand_qty: 5 }));
+    fireEvent.click(screen.getByRole("button", { name: ar.products.melt }));
+    fireEvent.change(screen.getByLabelText(ar.products.meltQuantity), { target: { value: "3" } });
+    expect(screen.getByLabelText(ar.products.meltWeightAll(3))).toBeInTheDocument();
+    expect(englishLeft(container)).toEqual([]);
   });
 });

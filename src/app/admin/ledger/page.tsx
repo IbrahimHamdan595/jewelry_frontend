@@ -26,7 +26,7 @@ const EVENT_PRESETS = [
   "SALE_ON_STALE_RATE_ACK",
   "SUPPLIER_CREATED", "SUPPLIER_UPDATED", "SUPPLIER_PURCHASE",
   "SUPPLIER_PAYMENT_CASH", "SUPPLIER_PAYMENT_GOLD", "SUPPLIER_BALANCE_CHANGED",
-  "MELT", "POLISH",
+  "MELT", "MELT_UNDONE", "POLISH",
 ];
 
 // A database table name: a machine identifier, shown as-is in both languages.

@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import LotsPage from "@/app/admin/inventory/lots/page";
 import { LanguageProvider } from "@/context/LanguageContext";
 import en from "@/i18n/en";
 import ar from "@/i18n/ar";
+import { ApiError, api } from "@/lib/api-client";
 
 // Shapes as the backend sends them (jewelry_backend/app/schemas/lot.py and
 // api/lots.py): Decimal columns arrive as strings with the column's scale,
@@ -17,13 +18,14 @@ const ALL_LOTS = [
 // /lots/totals groups the non-depleted lots only, so a karat with none is simply absent.
 const TOTALS = { by_karat: [{ karat: "K21", total_remaining_grams: "12.500", total_original_grams: "20.000", lot_count: 1, cost_basis_remaining_usd: "771.25" }], grand_total_remaining_grams: "12.500" };
 
+const mocks = vi.hoisted(() => ({ extra: [] as Record<string, unknown>[], mutate: vi.fn() }));
 vi.mock("swr", () => ({
   default: (key: string) => {
     const query = new URLSearchParams(key.split("?")[1] ?? "");
-    const items = ALL_LOTS.filter((lot) => (query.get("include_depleted") === "true" || !lot.is_depleted) && (!query.get("karat") || lot.karat === query.get("karat")));
+    const items = [...ALL_LOTS, ...(mocks.extra as typeof ALL_LOTS)].filter((lot) => (query.get("include_depleted") === "true" || !lot.is_depleted) && (!query.get("karat") || lot.karat === query.get("karat")));
     return {
       data: key.startsWith("/lots/totals") ? TOTALS : { items, total: items.length, page: 1, page_size: 50 },
-      error: undefined, isLoading: false, isValidating: false, mutate: vi.fn(),
+      error: undefined, isLoading: false, isValidating: false, mutate: mocks.mutate,
     };
   },
 }));
@@ -225,7 +227,7 @@ describe("lots dictionary is translated, not English placeholders", () => {
   const strings = (dict: typeof en.lots) => ({
     ...dict, ...dict.sources, ...dict.reasons,
     poolTitle: dict.poolTitle("K21"), lotCount: dict.lotCount(2), empty: dict.empty("K21"), emptyAll: dict.empty(""),
-    adjustLot: dict.adjustLot("K21", "9f3c1a2b"),
+    adjustLot: dict.adjustLot("K21", "9f3c1a2b"), undoMeltLot: dict.undoMeltLot("K18", "a1b2c3d4"),
     sources: "", reasons: "",
   });
   const english = strings(en.lots) as Record<string, string>;
@@ -238,5 +240,52 @@ describe("lots dictionary is translated, not English placeholders", () => {
       expect(arabic[key], key).toMatch(/[\u0600-\u06FF]/);
       expect(arabic[key], key).not.toBe(english[key]);
     }
+  });
+});
+
+describe("undo a melt (I3)", () => {
+  // The API sends Decimals as strings: "9.600", never the number 9.6.
+  const melt = (id: string, over: Record<string, unknown>) => ({ ...ALL_LOTS[0], id, karat: "K18", source: "MELT", weight_grams: "9.600", weight_remaining_grams: "9.600", ...over });
+  const WHOLE = "a1b2c3d4bbbb2222cccc3333dddd4444";
+  beforeEach(() => {
+    mocks.extra = [
+      melt(WHOLE, {}),
+      melt("b1c2d3e4bbbb2222cccc3333dddd4444", { weight_remaining_grams: "4.000" }),
+      melt("c1d2e3f4bbbb2222cccc3333dddd4444", { is_depleted: true }),
+      { ...ALL_LOTS[0], id: "d1e2f3a4bbbb2222cccc3333dddd4444", source: "SEED", weight_remaining_grams: "20.000" },
+    ];
+    vi.mocked(api.post).mockReset();
+    mocks.mutate.mockClear();
+  });
+
+  it("Undo melt shows only on a whole MELT lot and posts {reason}", async () => {
+    renderPage("en");
+    fireEvent.click(screen.getByLabelText(en.lots.includeDepleted));
+    expect(screen.getAllByRole("button", { name: /^Undo melt/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: en.lots.undoMeltLot("K18", "a1b2c3d4") }));
+    const confirm = screen.getByRole("button", { name: en.lots.undoConfirm });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(en.lots.reason), { target: { value: "ab" } });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(en.lots.reason), { target: { value: "wrong scale reading" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/melts/${WHOLE}/undo`, { reason: "wrong scale reading" }));
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalled());
+  });
+
+  it("a 409 from the backend shows its text in the dialog", async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(409, "The new lot has already been used"));
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: en.lots.undoMeltLot("K18", "a1b2c3d4") }));
+    fireEvent.change(screen.getByLabelText(en.lots.reason), { target: { value: "wrong scale reading" } });
+    fireEvent.click(screen.getByRole("button", { name: en.lots.undoConfirm }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The new lot has already been used");
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  it("is translated in Arabic", () => {
+    renderPage("ar");
+    fireEvent.click(screen.getByRole("button", { name: ar.lots.undoMeltLot("K18", "a1b2c3d4") }));
+    expect(uiStrings().filter(hasEnglishWord)).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import useSWR from "swr";
-import { Plus, Sliders, History } from "lucide-react";
+import { Plus, Sliders, Undo2, History } from "lucide-react";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
 import { ErrorRow, ErrorState } from "@/components/ui/error-state";
 import { formatUSD } from "@/lib/utils";
@@ -43,6 +43,7 @@ export default function LotsPage() {
 
   const [showForm, setShowForm] = useState(false);
   const [adjustLot, setAdjustLot] = useState<Lot | null>(null);
+  const [undoLot, setUndoLot] = useState<Lot | null>(null);
 
   async function refreshAll() {
     await Promise.all([mutate(), mutateTotals()]);
@@ -202,7 +203,18 @@ export default function LotsPage() {
                       {lot.is_depleted ? l.depleted : l.active}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 flex items-center gap-3">
+                    {/* The API sends Decimals as strings ("9.600"): compare numbers. */}
+                    {lot.source === "MELT" && !lot.is_depleted && Number(lot.weight_remaining_grams) === Number(lot.weight_grams) && (
+                      <button
+                        onClick={() => setUndoLot(lot)}
+                        className="text-gray-400 hover:text-gold transition-colors"
+                        title={l.undoMeltTitle}
+                        aria-label={l.undoMeltLot(lot.karat, lot.id.slice(0, 8))}
+                      >
+                        <Undo2 className="w-4 h-4" aria-hidden />
+                      </button>
+                    )}
                     <button
                       onClick={() => setAdjustLot(lot)}
                       disabled={lot.is_depleted}
@@ -230,6 +242,84 @@ export default function LotsPage() {
           }}
         />
       )}
+      {undoLot && (
+        <UndoMeltDialog
+          lot={undoLot}
+          onClose={() => setUndoLot(null)}
+          onUndone={async () => {
+            setUndoLot(null);
+            await refreshAll();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Undo melt dialog ──────────────────────────────────────────────────────────
+
+function UndoMeltDialog({
+  lot,
+  onClose,
+  onUndone,
+}: {
+  lot: Lot;
+  onClose: () => void;
+  onUndone: () => void | Promise<void>;
+}) {
+  const { t } = useLang();
+  const l = t.lots;
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const trimmed = reason.trim();
+
+  async function handleSave() {
+    setSaving(true);
+    setError(null);
+    try {
+      await api.post(`/melts/${lot.id}/undo`, { reason: trimmed });
+      await onUndone();
+    } catch (err) {
+      setError(errorMessage(err, l.undoFailed));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg shadow-lg w-full max-w-md p-5 space-y-4">
+        <div>
+          <div className="text-sm font-medium text-gray-800">{l.undoMeltTitle}</div>
+          <div className="text-xs text-gray-500 mt-0.5">{l.undoMeltHint}</div>
+        </div>
+        <label className="block">
+          <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{l.reason}</span>
+          <input
+            value={reason}
+            maxLength={500}
+            onChange={(e) => setReason(e.target.value)}
+            className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
+          />
+        </label>
+        {error && <div role="alert" className="text-xs text-red-600">{error}</div>}
+        <div className="flex justify-end gap-2 pt-1">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 border border-gray-200 text-sm rounded hover:bg-gray-50 transition-colors"
+          >
+            {t.common.cancel}
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving || trimmed.length < 3}
+            className="px-4 py-2 bg-gold hover:bg-gold-dark text-white text-sm rounded disabled:opacity-60 transition-colors"
+          >
+            {saving ? l.saving : l.undoConfirm}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

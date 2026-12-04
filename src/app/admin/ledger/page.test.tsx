@@ -114,7 +114,8 @@ describe("inventory ledger labels and i18n (NEX-64)", () => {
     const presets = Array.from(container.querySelectorAll("#event-presets option")).map((o) => o.getAttribute("value"));
     expect(presets).toContain("SUPPLIER_PAYMENT_CASH");
     expect(presets).toContain("PRODUCT_STOCK_ADJUSTED");
-    expect(presets).toHaveLength(29);
+    expect(presets).toContain("MELT_UNDONE");
+    expect(presets).toHaveLength(30);
   });
 
   it("still filters by the raw event code typed into the labelled field", () => {
