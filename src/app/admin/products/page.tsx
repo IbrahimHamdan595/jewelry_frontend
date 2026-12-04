@@ -4,7 +4,7 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import useSWR from "swr";
 import Link from "next/link";
 import { TableSkeleton } from "@/components/ui/skeleton";
-import { Plus, Edit2, ToggleLeft, ToggleRight, Trash2, Image as ImageIcon } from "lucide-react";
+import { Plus, Edit2, ToggleLeft, ToggleRight, Trash2, Sliders, Image as ImageIcon } from "lucide-react";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
 import { ErrorRow } from "@/components/ui/error-state";
 import { formatUSD } from "@/lib/utils";
@@ -12,7 +12,7 @@ import { useGoldRate } from "@/hooks/useGoldRate";
 import { KaratBadge } from "@/components/shared/KaratBadge";
 import { calculatePrice, cn, toFiniteNumber } from "@/lib/utils";
 import type { ProductListResponse, Category, Product } from "@/types/api";
-import { UnitCatalog } from "@/components/admin/UnitCatalog";
+import { UnitCatalog, StockAdjustDialog } from "@/components/admin/UnitCatalog";
 import { ConfirmDeleteDialog } from "@/components/admin/ConfirmDeleteDialog";
 import { useLang } from "@/context/LanguageContext";
 
@@ -104,6 +104,7 @@ function ProductsTab() {
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [delBusy, setDelBusy] = useState(false);
   const [delErr, setDelErr] = useState<string | null>(null);
+  const [adjusting, setAdjusting] = useState<Product | null>(null);
 
   const { data: categories } = useSWR<Category[]>("/categories", apiFetcher);
 
@@ -248,6 +249,14 @@ function ProductsTab() {
                       <div className="flex items-center gap-2">
                         <Link href={`/admin/products/${p.id}`} aria-label={t.common.edit} className="text-gray-400 hover:text-gold transition-colors"><Edit2 className="w-4 h-4" aria-hidden /></Link>
                         <button
+                          onClick={() => setAdjusting(p)}
+                          className="text-gray-400 hover:text-gold transition-colors"
+                          title={t.unitCatalog.adjustStock}
+                          aria-label={t.unitCatalog.rowAction(t.unitCatalog.adjustStock, p.code)}
+                        >
+                          <Sliders className="w-4 h-4" aria-hidden />
+                        </button>
+                        <button
                           onClick={() => { setDelErr(null); setDeleting(p); }}
                           className="text-gray-400 hover:text-red-600 transition-colors"
                           title={t.deleteDialog.confirm}
@@ -274,6 +283,14 @@ function ProductsTab() {
         )}
       </div>
 
+      {adjusting && (
+        <StockAdjustDialog
+          row={adjusting}
+          adjustmentTarget="PRODUCT"
+          onClose={() => setAdjusting(null)}
+          onSaved={async () => { setAdjusting(null); await mutate(); }}
+        />
+      )}
       <ConfirmDeleteDialog
         open={!!deleting}
         title={deleting ? `${deleting.name_en} (${deleting.code})` : ""}

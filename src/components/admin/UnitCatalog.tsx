@@ -546,14 +546,14 @@ function UnitTypeForm({
 
 // ── Stock adjust dialog ────────────────────────────────────────────────────────
 
-function StockAdjustDialog({
+export function StockAdjustDialog({
   row,
   adjustmentTarget,
   onClose,
   onSaved,
 }: {
-  row: UnitType;
-  adjustmentTarget: "COIN_STOCK" | "OUNCE_STOCK";
+  row: { id: string; code: string; on_hand_qty: number };
+  adjustmentTarget: "COIN_STOCK" | "OUNCE_STOCK" | "PRODUCT";
   onClose: () => void;
   onSaved: () => void | Promise<void>;
 }) {
