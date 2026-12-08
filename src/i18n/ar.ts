@@ -469,6 +469,7 @@ const ar: Translations = {
     coins: "القطع",
     ounces: "الأونصات",
     lots: "السبائك",
+    usedPieces: "قطع مستعملة",
     totalWeight: "الوزن الإجمالي (غ)",
     auGrams: "الذهب الصافي (غ)",
     grandTotal: "الإجمالي",

@@ -76,6 +76,28 @@ describe("zakat page labels and i18n (NEX-64)", () => {
     for (const cell of Array.from(container.querySelectorAll("td"))) expect(cell.textContent).not.toMatch(/[٠-٩]/);
   });
 
+  it("shows the used pieces column after Lots, labelled in en and ar", () => {
+    const bucket = summary.holdings.by_karat[0].grams_by_source as Record<string, string>;
+    bucket.used = "3.5";
+    try {
+      for (const lang of ["en", "ar"] as const) {
+        const { unmount } = renderPage(lang);
+        const heads = screen.getAllByRole("columnheader").map((th) => th.textContent);
+        expect(heads.indexOf((lang === "en" ? en : ar).zakat.usedPieces)).toBe(heads.indexOf((lang === "en" ? en : ar).zakat.lots) + 1);
+        expect(lang === "en" ? en.zakat.usedPieces : ar.zakat.usedPieces).toBe(lang === "en" ? "Used pieces" : "قطع مستعملة");
+        expect(screen.getByText("3.500", { selector: "td" })).toBeInTheDocument();
+        unmount();
+      }
+    } finally {
+      delete bucket.used;
+    }
+  });
+
+  it("shows a dash in the used pieces column when an old snapshot has no value", () => {
+    renderPage("en");
+    expect(screen.getByText("—", { selector: "td" })).toBeInTheDocument();
+  });
+
   it("translates the loading placeholder", () => {
     swr.loading = true;
     try {

@@ -458,6 +458,7 @@ export interface Translations {
     coins: string;
     ounces: string;
     lots: string;
+    usedPieces: string;
     totalWeight: string;
     auGrams: string;
     grandTotal: string;
@@ -1749,6 +1750,7 @@ const en: Translations = {
     coins: "Coins",
     ounces: "Ounces",
     lots: "Lots",
+    usedPieces: "Used pieces",
     totalWeight: "Total weight (g)",
     auGrams: "Au (g)",
     grandTotal: "Total",

@@ -6,7 +6,8 @@ export type ZakatSource = "products" | "coins" | "ounces" | "lots";
 
 export interface KaratBucket {
   karat: KaratCode;
-  grams_by_source: Record<ZakatSource, string>;
+  // `used` (pending used pieces) is absent from snapshots taken before it existed
+  grams_by_source: Record<ZakatSource, string> & { used?: string };
   total_weight_grams: string;
   au_grams: string;
 }
