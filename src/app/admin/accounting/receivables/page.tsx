@@ -26,10 +26,13 @@ export default function Receivables() {
   // AR statement PDF spans the current year to date.
   const stmtUntil = today();
   const stmtFrom = firstOfYear();
-  function statementPdf(cust: CustomerT) {
-    downloadFile(
-      `/accounting/ar/customers/${cust.id}/statement?from=${stmtFrom}&until=${stmtUntil}&format=pdf&lang=${lang}`,
-      `statement-${cust.name}-${stmtUntil}.pdf`);
+  async function statementPdf(cust: CustomerT) {
+    setFailure(null);
+    try {
+      await downloadFile(
+        `/accounting/ar/customers/${cust.id}/statement?from=${stmtFrom}&until=${stmtUntil}&format=pdf&lang=${lang}`,
+        `statement-${cust.name}-${stmtUntil}.pdf`);
+    } catch (e) { setFailure({ err: e, during: "action" }); }
   }
 
   const [customers, setCustomers] = useState<CustomerT[]>([]);

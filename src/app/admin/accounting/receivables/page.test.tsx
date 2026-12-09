@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, fireEvent } from "@testing-library/react";
 import Receivables from "@/app/admin/accounting/receivables/page";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, downloadFile } from "@/lib/api-client";
 import { renderWithSwitch } from "@/test/language-shell";
 import en from "@/i18n/en";
 import ar from "@/i18n/ar";
@@ -87,5 +87,16 @@ describe("receivables — the tie-out balances keep their sign in front", () => 
     const run = await screen.findByText("-45.00 / -45.00", { selector: "bdi" });
     expect(run).toHaveAttribute("dir", "ltr");
     expect(run.parentElement).toHaveTextContent("✓ -45.00 / -45.00");
+  });
+});
+
+// The statement PDF is not built yet (the server answers 501 with a reason): the click must show it, not fail silently.
+describe("receivables — a refused statement PDF shows the server's reason", () => {
+  it("the 501 detail appears in the alert line", async () => {
+    vi.mocked(downloadFile).mockRejectedValueOnce(new ApiError(501, "PDF export is not available yet."));
+    renderWithSwitch(<Receivables />, "en");
+    await screen.findByRole("option", { name: "Rima Haddad" });
+    fireEvent.click(screen.getByRole("button", { name: en.accounting.common.pdf }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("PDF export is not available yet.");
   });
 });
