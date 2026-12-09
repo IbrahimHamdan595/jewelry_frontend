@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import NewPurchasePage from "@/app/admin/suppliers/[id]/purchases/new/page";
 import { LanguageProvider } from "@/context/LanguageContext";
 import en from "@/i18n/en";
 import ar from "@/i18n/ar";
+import { api } from "@/lib/api-client";
 
 vi.mock("next/navigation", () => ({ useParams: () => ({ id: "s1" }), useRouter: () => ({ push: vi.fn() }) }));
 const swr = vi.hoisted(() => ({ byKey: {} as Record<string, unknown> }));
@@ -175,7 +176,7 @@ describe("new supplier purchase labels and i18n (NEX-64)", () => {
     fireEvent.change(kind, { target: { value: "OUNCE" } });
     expect(names()).toEqual([sp.itemKind, sp.unitCost, sp.ounceType, sp.qty]);
     fireEvent.change(kind, { target: { value: "PRODUCT" } });
-    expect(names()).toEqual([sp.itemKind, sp.unitCost, en.common.nameEn, en.common.nameAr, sp.category, sp.karat, sp.weight, sp.margin, sp.makingCharge]);
+    expect(names()).toEqual([sp.itemKind, sp.unitCost, sp.stoneCost, en.common.nameEn, en.common.nameAr, sp.category, sp.karat, sp.weight, sp.margin, sp.makingCharge]);
 
     fireEvent.click(within(item).getByRole("button", { name: sp.removeItem }));
     expect(screen.getByText(sp.noItems)).toBeInTheDocument();
@@ -237,5 +238,57 @@ describe("the supplierPurchase namespace is translated, not English placeholders
       .map(([path]) => path);
     // The Arabic-name field shows an Arabic placeholder in both languages, on purpose.
     expect(untranslated).toEqual(["supplierPurchase.nameArPlaceholder"]);
+  });
+});
+
+describe("stone cost on a purchased piece (open point 2 a)", () => {
+  beforeEach(() => {
+    swr.byKey = { "/suppliers/s1": supplier, "/lots?page_size=200": lots };
+    vi.mocked(api.post).mockReset();
+    vi.mocked(api.post).mockResolvedValue({});
+  });
+  const sp = en.supplierPurchase;
+
+  /** One PRODUCT item at 1000, optionally with a stone; returns the product spec that was posted. */
+  async function submitProduct(stone: string, mode?: RegExp) {
+    renderPage("en");
+    if (mode) fireEvent.click(screen.getByRole("button", { name: mode }));
+    fireEvent.click(screen.getByRole("button", { name: sp.addItem }));
+    const item = screen.getByRole("group", { name: sp.itemN(1) });
+    fireEvent.change(within(item).getByLabelText(sp.itemKind), { target: { value: "PRODUCT" } });
+    fireEvent.change(within(item).getByLabelText(sp.unitCost), { target: { value: "1000.00" } });
+    if (stone) fireEvent.change(within(item).getByLabelText(sp.stoneCost), { target: { value: stone } });
+    return item;
+  }
+  async function posted() {
+    fireEvent.click(screen.getByRole("button", { name: sp.recordPurchase }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    const [url, body] = vi.mocked(api.post).mock.calls[0] as [string, { items: { product: Record<string, unknown> }[] }];
+    expect(url).toBe("/suppliers/s1/purchases");
+    return body.items[0].product;
+  }
+
+  it("a filled stone cost is sent as product.stone_cost_usd '200.00'", async () => {
+    const item = await submitProduct("200.00");
+    const box = within(item).getByLabelText(sp.stoneCost);
+    expect(box).toHaveAttribute("min", "0");
+    expect(box).toHaveAttribute("step", "0.01");
+    expect(box).toHaveAccessibleDescription(sp.stoneCostHint);
+    expect((await posted()).stone_cost_usd).toBe("200.00");
+  });
+
+  it("an empty stone cost sends no stone_cost_usd key", async () => {
+    await submitProduct("");
+    expect(Object.keys(await posted())).not.toContain("stone_cost_usd");
+  });
+
+  it("in GOLD mode there is no stone box and no stone_cost_usd key", async () => {
+    const item = await submitProduct("200.00");
+    fireEvent.click(screen.getByRole("button", { name: /^GOLD/ }));
+    expect(within(item).queryByLabelText(sp.stoneCost)).toBeNull();
+    expect(Object.keys(await posted())).not.toContain("stone_cost_usd");
+    // Back to CASH: the box returns empty, the cleared value does not come back.
+    fireEvent.click(screen.getByRole("button", { name: /^CASH/ }));
+    expect(within(item).getByLabelText(sp.stoneCost)).toHaveValue(null);
   });
 });

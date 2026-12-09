@@ -122,6 +122,8 @@ export interface Translations {
     itemKind: string;
     kind: { PURE_GOLD: string; COIN: string; OUNCE: string; PRODUCT: string };
     unitCost: string;
+    stoneCost: string;
+    stoneCostHint: string;
     removeItem: string;
     weight: string;
     itemNotes: string;
@@ -1427,6 +1429,8 @@ const en: Translations = {
       PRODUCT: "PRODUCT (creates a new product)",
     },
     unitCost: "Unit cost USD",
+    stoneCost: "Stone cost (USD)",
+    stoneCostHint: "Part of the unit cost that is stones; kept apart in the books.",
     removeItem: "Remove item",
     weight: "weight g",
     itemNotes: "notes",
