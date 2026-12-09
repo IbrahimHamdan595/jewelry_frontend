@@ -694,6 +694,8 @@ export interface Translations {
     cashier: string;
     phone: string;
     stonesLine: (amount: string) => string;
+    statusBanner: { VOIDED: string; REFUNDED: string; PARTIALLY_REFUNDED: string };
+    refundedQty: (refunded: number, quantity: number) => string;
     total: string;
     lbpEquiv: string;
     thankYou: (store: string) => string;
@@ -1983,6 +1985,8 @@ const en: Translations = {
     cashier: "CASHIER",
     phone: "PHONE",
     stonesLine: (amount) => `Stones: ${amount}`,
+    statusBanner: { VOIDED: "VOIDED", REFUNDED: "REFUNDED", PARTIALLY_REFUNDED: "PARTLY REFUNDED" },
+    refundedQty: (n, m) => `Refunded ${n} of ${m}`,
     total: "TOTAL",
     lbpEquiv: "LBP Equiv.",
     thankYou: (store) => `Thank you — ${store}`,

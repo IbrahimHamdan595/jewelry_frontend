@@ -601,6 +601,8 @@ export interface ReceiptLine {
   line_total: number | string;
   /** A Decimal: a string on the wire, like the other amounts on a line. */
   stone_value?: Money | null;
+  /** Units of this line already refunded (sale receipts only). */
+  refunded_qty?: number;
 }
 
 export interface ReceiptTotals {
@@ -625,6 +627,8 @@ export interface Receipt {
   totals: ReceiptTotals;
   payment_method: string | null;
   notes: string | null;
+  /** The order's status (sale receipts only; buyback and purchase receipts carry none). */
+  status?: "COMPLETED" | "PARTIALLY_REFUNDED" | "REFUNDED" | "VOIDED" | null;
 }
 
 // ── Stale gold rate guard (see backend app/core/gold_guard.py) ───────────────

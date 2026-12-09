@@ -311,3 +311,43 @@ describe("Receipt — a line's stone value as the string the API sends", () => {
     expect(text).not.toContain("NaN");
   });
 });
+
+describe("Receipt: order status banner and refunded lines (P6)", () => {
+  const withStatus = (status: string | null, refunded = [0, 0]) =>
+    ({
+      ...sale,
+      status,
+      lines: sale.lines.map((l, i) => ({ ...l, refunded_qty: refunded[i] })),
+    }) as unknown as ReceiptData;
+  const sheetOf = (c: HTMLElement) => c.querySelector("#receipt") as HTMLElement;
+
+  it.each([
+    ["VOIDED", "VOIDED"],
+    ["REFUNDED", "REFUNDED"],
+    ["PARTIALLY_REFUNDED", "PARTLY REFUNDED"],
+  ])("en: %s prints its banner inside #receipt", (status, text) => {
+    const { container } = renderReceipt("en", withStatus(status));
+    expect(within(sheetOf(container)).getByText(text)).toBeInTheDocument();
+  });
+
+  it("en: a refunded line says how many of its units", () => {
+    const { container } = renderReceipt("en", withStatus("PARTIALLY_REFUNDED", [0, 1]));
+    expect(sheetOf(container)).toHaveTextContent("Refunded 1 of 2");
+    expect(sheetOf(container)).not.toHaveTextContent("Refunded 0 of");
+  });
+
+  it("no banner for COMPLETED, a missing status or a buyback", () => {
+    for (const data of [withStatus("COMPLETED"), withStatus(null), sale, buyback]) {
+      const { container, unmount } = renderReceipt("en", data);
+      expect(sheetOf(container)).not.toHaveTextContent(/VOIDED|REFUNDED|Refunded/);
+      unmount();
+    }
+  });
+
+  it("ar: the banner and the line note are translated", () => {
+    const { container } = renderReceipt("ar", withStatus("PARTIALLY_REFUNDED", [0, 1]));
+    expect(within(sheetOf(container)).getByText("مسترد جزئياً")).toBeInTheDocument();
+    expect(sheetOf(container)).toHaveTextContent("مسترد 1 من 2");
+    expect(englishLeft(sheetOf(container), DATA)).toEqual([]);
+  });
+});

@@ -705,6 +705,8 @@ const ar: Translations = {
     cashier: "أمين الصندوق",
     phone: "الهاتف",
     stonesLine: (amount) => `أحجار: \u2066${amount}\u2069`,
+    statusBanner: { VOIDED: "ملغى", REFUNDED: "مسترد", PARTIALLY_REFUNDED: "مسترد جزئياً" },
+    refundedQty: (n, m) => `مسترد ${n} من ${m}`,
     total: "الإجمالي",
     lbpEquiv: "المعادل بالليرة",
     thankYou: (store) => `شكراً لكم — \u2068${store}\u2069`,
