@@ -1208,7 +1208,7 @@ export interface Translations {
       eyebrow: string; title: string; description: string; recentEntries: string;
       colEntryNo: string; colDate: string; colSource: string; colMemo: string; colAccount: string;
       colDebit: string; colCredit: string; colGramsDr: string; colGramsCr: string; colKarat: string;
-      memoPlaceholder: string; empty: string;
+      memoPlaceholder: string; negativeAmount: string; empty: string;
     };
     trialBalance: {
       eyebrow: string; title: string; description: string;
@@ -1229,6 +1229,9 @@ export interface Translations {
       receiptRecorded: (receiptNo: string, unapplied: string) => string;
       colCustomer: string; colOpenBalance: string;
       agingCurrent: string; aging3160: string; aging6190: string; aging90: string; empty: string;
+      paidInto: string; cashUsd: string; cashLbp: string; bank: string;
+      invoices: string; colInvoiceNo: string; colPaid: string; noInvoices: string;
+      invoiceStatus: { OPEN: string; PARTIAL: string; PAID: string; VOID: string };
     };
     payables: {
       eyebrow: string; title: string; description: string;
@@ -1279,6 +1282,11 @@ export interface Translations {
       colYear: string; colMonth: string; colStatus: string;
       yearEndClose: string; preview: string; closeYear: string; netIncome: string; alreadyClosed: string;
       colAccount: string; colDebit: string; colCredit: string;
+      // Close-readiness lines, written from the check's key (not the server's English detail).
+      readiness: {
+        priorOk: string; priorOpen: string; chainOk: string; chainBroken: string;
+        unreconciled: (n: number) => string; openBills: (n: number) => string; unclosedYears: (n: number) => string;
+      };
     };
     // Strings for the tax, KPI, journal and period screens and the action bar
     // (NEX-64). Appended as one block rather than inside those blocks.
@@ -2520,9 +2528,9 @@ const en: Translations = {
       description: "Every financial event is recorded as a journal entry — a set of lines where total debits must equal total credits (and gold grams must balance per karat too). Most entries are posted automatically by sales and purchases; you can post a manual one here.",
       recentEntries: "Recent entries",
       colEntryNo: "Entry no", colDate: "Date", colSource: "Source", colMemo: "Memo",
-      colAccount: "Account", colDebit: "Debit (USD)", colCredit: "Credit (USD)",
+      colAccount: "Account", colDebit: "Debit", colCredit: "Credit",
       colGramsDr: "Grams DR", colGramsCr: "Grams CR", colKarat: "Karat",
-      memoPlaceholder: "Memo", empty: "No entries posted yet.",
+      memoPlaceholder: "Memo", negativeAmount: "Amounts can't be negative", empty: "No entries posted yet.",
     },
     trialBalance: {
       eyebrow: "The balance proof",
@@ -2555,6 +2563,9 @@ const en: Translations = {
       colCustomer: "Customer", colOpenBalance: "Open balance",
       agingCurrent: "Current", aging3160: "31–60d", aging6190: "61–90d", aging90: "90d+",
       empty: "No customers with a balance.",
+      paidInto: "Paid into", cashUsd: "Cash (USD)", cashLbp: "Cash (LBP)", bank: "Bank",
+      invoices: "Invoices", colInvoiceNo: "Invoice no", colPaid: "Paid", noInvoices: "No invoices for this customer.",
+      invoiceStatus: { OPEN: "Open", PARTIAL: "Partly paid", PAID: "Paid", VOID: "Void" },
     },
     payables: {
       eyebrow: "What you owe suppliers",
@@ -2636,6 +2647,13 @@ const en: Translations = {
       yearEndClose: "Year-End Close", preview: "Preview", closeYear: "Close Year",
       netIncome: "Net income", alreadyClosed: "already closed",
       colAccount: "Account", colDebit: "Debit", colCredit: "Credit",
+      readiness: {
+        priorOk: "All earlier periods are closed", priorOpen: "Earlier periods are still open",
+        chainOk: "Ledger fingerprint chain intact", chainBroken: "Ledger fingerprint chain BROKEN",
+        unreconciled: (n) => `${n} unreconciled bank line(s) this month`,
+        openBills: (n) => `${n} open vendor bill(s) dated this month`,
+        unclosedYears: (n) => `${n} earlier fiscal year(s) not closed`,
+      },
     },
     extra: {
       hintArrow: "↳",

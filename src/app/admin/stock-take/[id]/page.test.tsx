@@ -11,6 +11,7 @@ vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/l
 
 const TAKE_ID = "3f2a9c1b-0000-4000-8000-000000000001";
 const COIN_ID = "c01dbeef-0000-4000-8000-000000000002";
+const INACTIVE_COIN_ID = "dead0000-0000-4000-8000-000000000004";
 const OUNCE_ID = "0a11ce00-0000-4000-8000-000000000003";
 const STARTED = "2026-09-05T10:00:00Z";
 const CLOSED = "2026-09-06T08:30:00Z";
@@ -34,7 +35,7 @@ const take = (over: Record<string, unknown>) => ({
 // interface copy, so not expected to be Arabic.
 const DATA = [
   "Gold Lira", "1oz Bar", "LIRA-8G", "OZ-1", "counted twice, still short",
-  TAKE_ID.slice(0, 8), COIN_ID.slice(0, 8), OUNCE_ID.slice(0, 8),
+  TAKE_ID.slice(0, 8), COIN_ID.slice(0, 8), OUNCE_ID.slice(0, 8), "Retired Lira",
 ];
 
 /** Text a user reads or a screen reader announces, minus the given data values. */
@@ -63,6 +64,9 @@ function labelsWithoutControl(): string[] {
 function renderPage(lang: "en" | "ar", data: unknown) {
   swr.byKey = {
     [`/stock-takes/${TAKE_ID}`]: data,
+    // names for review lines come from the unfiltered list, so a coin since made inactive is still named
+    "/coins?page_size=200": { items: [unit({}), unit({ id: INACTIVE_COIN_ID, code: "OLD-1", name_en: "Retired Lira", is_active: false })], total: 2 },
+    "/ounces?page_size=200": { items: [unit({ id: OUNCE_ID, code: "OZ-1", name_en: "1oz Bar", on_hand_qty: 3 })], total: 1 },
     "/coins?page_size=200&is_active=true": { items: [unit({})], total: 1 },
     "/ounces?page_size=200&is_active=true": { items: [unit({ id: OUNCE_ID, code: "OZ-1", name_en: "1oz Bar", on_hand_qty: 3 })], total: 1 },
   };
@@ -132,8 +136,8 @@ describe("stock-take detail: review screen in Arabic (NEX-64)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: ar.stockTake.approve })[0]);
     const message = confirm.mock.calls[0][0] as string;
     expect(message).toContain(ar.stockTake.effectDecrease(10, 8, 2));
-    expect(message).toContain(`${ar.stockTake.kindCoin} ${COIN_ID.slice(0, 8)}…`);
-    expect(message.replace(COIN_ID.slice(0, 8), "")).not.toMatch(/[A-Za-z]{2,}/);
+    expect(message).toContain(`${ar.stockTake.kindCoin} Gold Lira`);
+    expect(message.replace("Gold Lira", "")).not.toMatch(/[A-Za-z]{2,}/);
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -265,7 +269,42 @@ describe("stock-take detail in English is unchanged", () => {
     expect(screen.getByText("over by 1")).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]);
     expect(confirm).toHaveBeenCalledWith(
-      `Approve this variance?\n\nCoin ${COIN_ID.slice(0, 8)}…: system says 10, you counted 8 — short by 2.\n\nApproving will decrease on-hand quantity from 10 to 8 (−2). A "lost / shrinkage" adjustment will be recorded.\n\nThis writes a permanent adjustment to the audit ledger.`,
+      `Approve this variance?\n\nCoin Gold Lira: system says 10, you counted 8 — short by 2.\n\nApproving will decrease on-hand quantity from 10 to 8 (−2). A "lost / shrinkage" adjustment will be recorded.\n\nThis writes a permanent adjustment to the audit ledger.`,
     );
+  });
+});
+
+describe("stock-take detail: review lines name the unit", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("review lines name the coin, not ref_coin…: the name in the table and in the approval prompt, the short id only as a fallback", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const lines = take({
+      status: "SUBMITTED", submitted_at: STARTED,
+      lines: [
+        line({ id: "l1" }),
+        line({ id: "l2", ref_type: "OUNCE_STOCK", ref_id: OUNCE_ID, counted_qty: 4, expected_qty_at_submit: 3, variance: 1 }),
+        line({ id: "l3", ref_id: INACTIVE_COIN_ID }),
+        line({ id: "l4", ref_id: "ffff0000-0000-4000-8000-0000000000ff" }),
+      ],
+    });
+    renderPage("en", lines);
+    for (const name of ["Gold Lira", "1oz Bar", "Retired Lira", "ffff0000…"]) expect(screen.getAllByText(name).length, name).toBeGreaterThan(0);
+    expect(screen.queryByText(`${COIN_ID.slice(0, 8)}…`)).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]);
+    expect(confirm.mock.calls[0][0]).toContain("Coin Gold Lira: system says 10");
+  });
+
+  it("closed take: the rejected and resolved lines are named too", () => {
+    renderPage("en", take({
+      status: "CLOSED", submitted_at: STARTED, closed_at: CLOSED,
+      lines: [
+        line({ id: "l1", resolution: "REJECTED", rejection_reason: "counted twice, still short" }),
+        line({ id: "l2", ref_type: "OUNCE_STOCK", ref_id: OUNCE_ID, resolution: "APPROVED" }),
+      ],
+    }));
+    expect(screen.getAllByText("Gold Lira").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("1oz Bar").length).toBeGreaterThan(0);
+    expect(screen.queryByText(`${COIN_ID.slice(0, 8)}…`)).toBeNull();
   });
 });

@@ -29,12 +29,15 @@ const ALL_BUYBACKS = [
 const WHEN = { ar: (iso: string) => formatDateTime(iso, "ar-LB-u-nu-latn"), en: (iso: string) => formatDateTime(iso, "en-GB") };
 const PENDING = ALL_BUYBACKS[2];
 
-const db = vi.hoisted(() => ({ rows: [] as { kind: string }[] }));
+const db = vi.hoisted(() => ({ rows: [] as { kind: string; product_id?: string | null; result_lot_id?: string | null }[], keys: [] as string[] }));
 vi.mock("swr", () => ({
-  // The list endpoint filters by kind on the server.
+  // The list endpoint filters by kind and by status=pending (a used piece not yet polished or melted) on the server.
   default: (key: string) => {
-    const kind = new URLSearchParams(key.split("?")[1] ?? "").get("kind");
-    const items = db.rows.filter((row) => !kind || row.kind === kind);
+    db.keys.push(key);
+    const q = new URLSearchParams(key.split("?")[1] ?? "");
+    const kind = q.get("kind");
+    const pending = q.get("status") === "pending";
+    const items = db.rows.filter((row) => (!kind || row.kind === kind) && (!pending || (row.kind === "USED_PRODUCT" && !row.product_id && !row.result_lot_id)));
     return { data: { items, total: items.length, page: 1, page_size: 50 }, error: undefined, isLoading: false, isValidating: false, mutate: vi.fn() };
   },
 }));
@@ -87,6 +90,7 @@ function physicalClasses(root: HTMLElement): string[] {
 
 beforeEach(() => {
   db.rows = ALL_BUYBACKS;
+  db.keys = [];
 });
 
 describe("buybacks labels (NEX-64)", () => {
@@ -225,6 +229,15 @@ describe("buybacks in Arabic (NEX-64)", () => {
     fireEvent.click(screen.getByLabelText(ar.buybacks.pendingOnly));
     expect(screen.getByText(ar.buybacks.empty(ar.buybacks.kindPills.OUNCE, true))).toBeInTheDocument();
     expect(uiStrings().filter(hasEnglishWord)).toEqual([]);
+  });
+
+  it("Pending only requests /buybacks?…status=pending", () => {
+    renderPage("en");
+    expect(db.keys.at(-1)).not.toContain("status=");
+    fireEvent.click(screen.getByLabelText(en.buybacks.pendingOnly));
+    expect(db.keys.at(-1)).toMatch(/^\/buybacks\?.*status=pending/);
+    expect(screen.getByText(PENDING.seller_name)).toBeInTheDocument();
+    expect(screen.queryByText(SELLERS[3])).toBeNull();
   });
 
   it("translates the empty state of a shop with no buybacks yet", () => {

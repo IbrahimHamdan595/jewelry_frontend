@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import KpisPage from "@/app/admin/accounting/kpis/page";
 import { LanguageProvider } from "@/context/LanguageContext";
+import en from "@/i18n/en";
 import ar from "@/i18n/ar";
+import { ApiError, downloadFile } from "@/lib/api-client";
 
 const kpi = (value: string | null) => ({ value });
 const data = {
@@ -61,5 +63,14 @@ describe("KPI page — signed figures keep their sign in front", () => {
     expect(days).toHaveAttribute("dir", "ltr");
     expect(days.textContent).not.toMatch(/[\u0600-\u06FF]/);
     expect(days.parentElement).toHaveTextContent(`-12${ar.accounting.extra.daysSuffix}`);
+  });
+});
+
+describe("KPI page — a refused Excel download", () => {
+  it("a refused Excel download shows the server's error", async () => {
+    vi.mocked(downloadFile).mockRejectedValueOnce(new ApiError(403, "Not allowed to export"));
+    renderPage("en");
+    fireEvent.click(await screen.findByRole("button", { name: en.accounting.kpis.downloadExcel }));
+    expect(await screen.findByText("Not allowed to export")).toBeInTheDocument();
   });
 });

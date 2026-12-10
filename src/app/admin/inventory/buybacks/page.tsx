@@ -26,17 +26,14 @@ export default function BuybacksTab() {
 
   const params = new URLSearchParams({ page: "1", page_size: "50" });
   if (kindFilter) params.set("kind", kindFilter);
+  if (pendingOnly) params.set("status", "pending"); // used pieces not yet polished or melted, filtered by the server
 
   const { data, error: loadError, isValidating, mutate } = useSWR<BuybackListResponse>(
     `/buybacks?${params}`,
     apiFetcher,
   );
 
-  const items = (data?.items ?? []).filter((b) => {
-    if (!pendingOnly) return true;
-    // Pending = USED_PRODUCT that hasn't been polished or melted yet.
-    return b.kind === "USED_PRODUCT" && !b.product_id && !b.result_lot_id;
-  });
+  const items = data?.items ?? [];
 
   const [polishFor, setPolishFor] = useState<WalkinBuyback | null>(null);
   const [meltFor, setMeltFor] = useState<WalkinBuyback | null>(null);

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import JournalPage from "@/app/admin/accounting/journal/page";
 import { LanguageProvider } from "@/context/LanguageContext";
 import ar from "@/i18n/ar";
@@ -60,7 +60,32 @@ describe("journal page i18n and labels (NEX-64)", () => {
 
   it("reads exactly as before in English", async () => {
     await renderPage("en");
-    fireEvent.change(screen.getAllByLabelText("Debit (USD)")[0], { target: { value: "50" } });
+    fireEvent.change(screen.getAllByLabelText("Debit")[0], { target: { value: "50" } });
     expect(screen.getByText("Balance (USD): DR 50.00 / CR 0.00 ✗")).toBeInTheDocument();
+  });
+});
+
+describe("journal page — row currency and negative amounts", () => {
+  beforeEach(() => lib.postEntry.mockReset().mockResolvedValue({ entry_no: "JE-000123" }));
+
+  it("an LBP line shows LBP beside its amounts", async () => {
+    await renderPage("en");
+    fireEvent.change(screen.getAllByLabelText("Currency")[1], { target: { value: "LBP" } });
+    const [usdRow, lbpRow] = screen.getAllByLabelText("Debit").map((i) => i.closest("tr") as HTMLElement);
+    expect(within(lbpRow).getAllByText("LBP", { selector: "span" })).toHaveLength(2); // beside the debit and the credit input
+    expect(within(usdRow).getAllByText("USD", { selector: "span" })).toHaveLength(2);
+    expect(screen.getByRole("columnheader", { name: "Debit" })).toBeInTheDocument();
+  });
+
+  it("a negative amount shows an error and sends nothing", async () => {
+    await renderPage("en");
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-09-05" } });
+    fireEvent.change(screen.getAllByLabelText("Account")[0], { target: { value: "a1" } });
+    fireEvent.change(screen.getAllByLabelText("Account")[1], { target: { value: "a2" } });
+    fireEvent.change(screen.getAllByLabelText("Debit")[0], { target: { value: "-50" } });
+    fireEvent.change(screen.getAllByLabelText("Credit")[1], { target: { value: "-50" } });
+    expect(screen.getAllByRole("alert")[0]).toHaveTextContent("Amounts can't be negative");
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    expect(lib.postEntry).not.toHaveBeenCalled();
   });
 });

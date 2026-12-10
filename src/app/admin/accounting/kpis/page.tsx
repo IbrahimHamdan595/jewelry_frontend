@@ -56,7 +56,11 @@ export default function Kpis() {
         <Button onClick={run}>{c.run}</Button>
         <Button
           variant="outline"
-          onClick={() => downloadFile(`/accounting/statements/kpis?start=${start}&end=${end}&format=xlsx`, `kpis-${start}-${end}.xlsx`)}
+          onClick={async () => {
+            setError(null);
+            try { await downloadFile(`/accounting/statements/kpis?start=${start}&end=${end}&format=xlsx`, `kpis-${start}-${end}.xlsx`); }
+            catch (e) { setError(errorMessage(e, t.errors.actionFailed)); }
+          }}
         >
           {a.downloadExcel}
         </Button>

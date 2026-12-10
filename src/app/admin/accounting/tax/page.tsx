@@ -87,9 +87,11 @@ export default function Tax() {
         </select>
         <Button onClick={runReturn}>{a.runBtn}</Button>
         {ret && (
-          <Button variant="outline" onClick={() => downloadFile(
-            `/accounting/tax/vat-return?year=${year}&quarter=${quarter}&format=xlsx`,
-            `vat-return-${year}-Q${quarter}.xlsx`)}>{c.downloadExcel}</Button>
+          <Button variant="outline" onClick={async () => {
+            setFailure(null);
+            try { await downloadFile(`/accounting/tax/vat-return?year=${year}&quarter=${quarter}&format=xlsx`, `vat-return-${year}-Q${quarter}.xlsx`); }
+            catch (e) { setFailure({ err: e, during: "action" }); }
+          }}>{c.downloadExcel}</Button>
         )}
       </ActionBar>
 

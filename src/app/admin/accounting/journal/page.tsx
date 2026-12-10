@@ -69,6 +69,7 @@ export default function Journal() {
 
   const totalDebit = useMemo(() => rows.reduce((t, r) => t + baseDebit(r), 0), [rows]);
   const totalCredit = useMemo(() => rows.reduce((t, r) => t + baseCredit(r), 0), [rows]);
+  const hasNegative = rows.some((r) => num(r.money_debit) < 0 || num(r.money_credit) < 0);
   const moneyBalanced = Math.abs(totalDebit - totalCredit) < 0.005;
 
   const metalByKarat = useMemo(() => {
@@ -94,6 +95,7 @@ export default function Journal() {
 
   async function submit() {
     setError(null); setOk(null);
+    if (hasNegative) return; // the inline error is already showing
     try {
       const lines = rows
         .filter((r) => r.account_id)
@@ -158,8 +160,18 @@ export default function Journal() {
                       <Input value={r.fx_rate} onChange={(e) => setRow(i, { fx_rate: e.target.value })}
                              disabled={r.currency === "USD"} aria-label={c.fxRate} className="w-28 text-end disabled:bg-gray-50 disabled:text-gray-400" />
                     </td>
-                    <td className="px-2 py-1.5"><Input value={r.money_debit} onChange={(e) => setRow(i, { money_debit: e.target.value })} aria-label={a.colDebit} className="w-28 text-end" /></td>
-                    <td className="px-2 py-1.5"><Input value={r.money_credit} onChange={(e) => setRow(i, { money_credit: e.target.value })} aria-label={a.colCredit} className="w-28 text-end" /></td>
+                    <td className="px-2 py-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <Input value={r.money_debit} onChange={(e) => setRow(i, { money_debit: e.target.value })} aria-label={a.colDebit} className="w-28 text-end" />
+                        <span className="text-xs text-gray-400">{r.currency}</span>
+                      </div>
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <Input value={r.money_credit} onChange={(e) => setRow(i, { money_credit: e.target.value })} aria-label={a.colCredit} className="w-28 text-end" />
+                        <span className="text-xs text-gray-400">{r.currency}</span>
+                      </div>
+                    </td>
                     <td className="px-2 py-1.5">
                       <select value={r.karat} onChange={(e) => setRow(i, { karat: e.target.value })} aria-label={a.colKarat} className={SELECT}>
                         {KARATS.map((k) => <option key={k} value={k}>{k || "—"}</option>)}
@@ -184,6 +196,7 @@ export default function Journal() {
             </span>
           </div>
 
+          {hasNegative && <div role="alert" className="text-sm text-red-600">{a.negativeAmount}</div>}
           {error && <div className="text-sm text-red-600">{error}</div>}
           {ok && <div className="text-sm text-green-700">{ok}</div>}
 

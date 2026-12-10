@@ -68,6 +68,14 @@ describe("admin navigation in Arabic (NEX-64)", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(ar.nav.accounting);
   });
 
+  it("in Arabic the layout row is not reversed", () => {
+    // dir="rtl" already lays the row out right to left; a reverse puts the sidebar back on the left.
+    const { container } = renderIn("ar");
+    const root = container.querySelector("aside")!.parentElement!;
+    expect(root).toHaveClass("flex");
+    expect(root).not.toHaveClass("flex-row-reverse");
+  });
+
   it("keeps the English wording it had", () => {
     renderIn("en");
     expect(screen.getByRole("link", { name: "Accounting" })).toBeInTheDocument();

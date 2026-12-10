@@ -112,7 +112,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   );
 
   return (
-    <div className={cn("flex h-screen bg-admin-canvas overflow-hidden", isRTL && "flex-row-reverse")}>
+    <div className={"flex h-screen bg-admin-canvas overflow-hidden"}>
 
       {/* Mobile overlay backdrop. Not a control: it only catches a tap outside
           the drawer. The close button and Escape are the keyboard path. */}

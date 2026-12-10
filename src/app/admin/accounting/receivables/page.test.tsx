@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent } from "@testing-library/react";
+import { screen, fireEvent, within } from "@testing-library/react";
 import Receivables from "@/app/admin/accounting/receivables/page";
 import { ApiError, downloadFile } from "@/lib/api-client";
 import { renderWithSwitch } from "@/test/language-shell";
 import en from "@/i18n/en";
 import ar from "@/i18n/ar";
 
-const lib = vi.hoisted(() => ({ listCustomers: vi.fn(), verify: vi.fn(), aging: vi.fn(), createCustomer: vi.fn(), createReceipt: vi.fn() }));
+const lib = vi.hoisted(() => ({ listCustomers: vi.fn(), verify: vi.fn(), aging: vi.fn(), createCustomer: vi.fn(), createReceipt: vi.fn(), listInvoices: vi.fn() }));
 vi.mock("@/lib/accounting", () => ({ ar: lib }));
 vi.mock("@/lib/api-client", async (orig) => ({
   ...(await orig<typeof import("@/lib/api-client")>()),
@@ -98,5 +98,93 @@ describe("receivables — a refused statement PDF shows the server's reason", ()
     await screen.findByRole("option", { name: "Rima Haddad" });
     fireEvent.click(screen.getByRole("button", { name: en.accounting.common.pdf }));
     expect(await screen.findByRole("alert")).toHaveTextContent("PDF export is not available yet.");
+  });
+});
+
+const INVOICES = [
+  { id: "i1", invoice_no: "INV-2026-000001", customer_id: "c1", invoice_date: "2026-09-01", total: "500.00", amount_paid: "100.00", status: "PARTIAL" },
+  { id: "i2", invoice_no: "INV-2026-000002", customer_id: "c1", invoice_date: "2026-09-03", total: "75.00", amount_paid: "75.00", status: "PAID" },
+];
+
+describe("receivables — paid into follows the receipt's currency", () => {
+  const paidInto = (dict: typeof en) => screen.getByLabelText(dict.accounting.receivables.paidInto) as HTMLSelectElement;
+  const pay = async () => {
+    await screen.findByRole("option", { name: "Rima Haddad" });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "c1" } });
+    fireEvent.change(screen.getByPlaceholderText(en.accounting.receivables.amountPlaceholder), { target: { value: "150" } });
+    fireEvent.click(screen.getByRole("button", { name: en.accounting.receivables.recordBtn }));
+  };
+
+  it("offers Cash (USD), Cash (LBP) and Bank, and sends CASH for a USD receipt", async () => {
+    lib.createReceipt.mockResolvedValue({ receipt_no: "RC-1", unapplied_amount: "0.00" });
+    renderWithSwitch(<Receivables />, "en");
+    await pay();
+    expect(Array.from(paidInto(en).options).map((o) => [o.value, o.textContent])).toEqual([
+      ["CASH", "Cash (USD)"], ["CASH_LBP", "Cash (LBP)"], ["BANK", "Bank"],
+    ]);
+    expect(lib.createReceipt).toHaveBeenCalledWith(expect.objectContaining({ currency: "USD", payment_system_key: "CASH" }));
+  });
+
+  it("switching the receipt currency to LBP selects Cash (LBP) and sends CASH_LBP", async () => {
+    lib.createReceipt.mockResolvedValue({ receipt_no: "RC-1", unapplied_amount: "0.00" });
+    renderWithSwitch(<Receivables />, "en");
+    await screen.findByRole("option", { name: "Rima Haddad" });
+    fireEvent.change(screen.getByDisplayValue("USD"), { target: { value: "LBP" } });
+    expect(paidInto(en).value).toBe("CASH_LBP");
+    await pay();
+    expect(lib.createReceipt).toHaveBeenCalledWith(expect.objectContaining({ currency: "LBP", payment_system_key: "CASH_LBP" }));
+    fireEvent.change(screen.getByDisplayValue("LBP"), { target: { value: "USD" } });
+    expect(paidInto(en).value).toBe("CASH");
+  });
+
+  it("Bank can be chosen and is sent", async () => {
+    lib.createReceipt.mockResolvedValue({ receipt_no: "RC-1", unapplied_amount: "0.00" });
+    renderWithSwitch(<Receivables />, "ar");
+    await screen.findByRole("option", { name: "Rima Haddad" });
+    fireEvent.change(paidInto(ar), { target: { value: "BANK" } });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "c1" } });
+    fireEvent.change(screen.getByPlaceholderText(ar.accounting.receivables.amountPlaceholder), { target: { value: "150" } });
+    fireEvent.click(screen.getByRole("button", { name: ar.accounting.receivables.recordBtn }));
+    await screen.findByRole("status");
+    expect(lib.createReceipt).toHaveBeenCalledWith(expect.objectContaining({ payment_system_key: "BANK" }));
+  });
+});
+
+describe("receivables — a customer's invoices", () => {
+  beforeEach(() => {
+    lib.listInvoices.mockResolvedValue({ items: INVOICES });
+    vi.mocked(downloadFile).mockReset();
+  });
+  async function openInvoices(lang: "en" | "ar") {
+    renderWithSwitch(<Receivables />, lang);
+    await screen.findByRole("option", { name: "Rima Haddad" });
+    fireEvent.click(screen.getByRole("button", { name: (lang === "en" ? en : ar).accounting.receivables.invoices }));
+    await screen.findByText("INV-2026-000001");
+  }
+
+  it("opening a customer's invoices lists them (invoice_no, total, status)", async () => {
+    await openInvoices("en");
+    expect(lib.listInvoices).toHaveBeenCalledWith("c1");
+    const row = within(screen.getByText("INV-2026-000001").closest("tr") as HTMLElement);
+    expect(row.getByText("$500.00")).toBeInTheDocument();
+    expect(row.getByText("$100.00")).toBeInTheDocument();
+    expect(row.getByText("Partly paid")).toBeInTheDocument();
+    expect(within(screen.getByText("INV-2026-000002").closest("tr") as HTMLElement).getByText("Paid")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: en.accounting.receivables.invoices }));
+    expect(screen.queryByText("INV-2026-000001")).toBeNull();
+  });
+
+  it("each invoice row's PDF button downloads invoices/{id}/pdf?lang=ar in Arabic, named invoice-{invoice_no}.pdf", async () => {
+    await openInvoices("ar");
+    expect(screen.getByText(ar.accounting.receivables.invoiceStatus.PARTIAL)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByText("INV-2026-000002").closest("tr") as HTMLElement).getByRole("button", { name: ar.accounting.common.pdf }));
+    expect(downloadFile).toHaveBeenCalledWith("/accounting/ar/invoices/i2/pdf?lang=ar", "invoice-INV-2026-000002.pdf");
+  });
+
+  it("a refused invoice PDF shows the server's detail", async () => {
+    vi.mocked(downloadFile).mockRejectedValueOnce(new ApiError(404, "Invoice not found"));
+    await openInvoices("en");
+    fireEvent.click(within(screen.getByText("INV-2026-000001").closest("tr") as HTMLElement).getByRole("button", { name: "PDF" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invoice not found");
   });
 });

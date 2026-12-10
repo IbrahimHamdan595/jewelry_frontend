@@ -27,6 +27,7 @@ const EVENT_PRESETS = [
   "SUPPLIER_CREATED", "SUPPLIER_UPDATED", "SUPPLIER_PURCHASE",
   "SUPPLIER_PAYMENT_CASH", "SUPPLIER_PAYMENT_GOLD", "SUPPLIER_BALANCE_CHANGED",
   "MELT", "MELT_UNDONE", "POLISH",
+  "STOCK_TAKE_STARTED", "STOCK_TAKE_SUBMITTED", "STOCK_TAKE_LINE_APPROVED", "STOCK_TAKE_LINE_REJECTED", "STOCK_TAKE_CLOSED",
 ];
 
 // A database table name: a machine identifier, shown as-is in both languages.
@@ -35,6 +36,7 @@ const BALANCES_TABLE = "supplier_balances";
 const REF_TYPES = [
   "gold_lot", "coin_type", "ounce_type", "walkin_buyback", "order",
   "category", "product", "supplier", "supplier_purchase", "supplier_payment", "supplier_balance",
+  "stock_take", "stock_take_line",
 ];
 
 export default function LedgerPage() {

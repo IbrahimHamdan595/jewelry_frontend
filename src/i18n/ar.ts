@@ -1239,9 +1239,9 @@ const ar: Translations = {
       description: "كل حدث مالي يُسجَّل كقيد يومية — مجموعة سطور يجب أن يتساوى فيها إجمالي المدين مع إجمالي الدائن (وأن يتوازن الذهب بالغرام لكل عيار). معظم القيود تُرحَّل تلقائياً من المبيعات والمشتريات؛ يمكنك ترحيل قيد يدوي هنا.",
       recentEntries: "أحدث القيود",
       colEntryNo: "رقم القيد", colDate: "التاريخ", colSource: "المصدر", colMemo: "البيان",
-      colAccount: "الحساب", colDebit: "مدين (دولار)", colCredit: "دائن (دولار)",
+      colAccount: "الحساب", colDebit: "مدين", colCredit: "دائن",
       colGramsDr: "غرام مدين", colGramsCr: "غرام دائن", colKarat: "العيار",
-      memoPlaceholder: "البيان", empty: "لم تُرحَّل أي قيود بعد.",
+      memoPlaceholder: "البيان", negativeAmount: "لا يمكن أن تكون المبالغ سالبة", empty: "لم تُرحَّل أي قيود بعد.",
     },
     trialBalance: {
       eyebrow: "إثبات التوازن",
@@ -1274,6 +1274,9 @@ const ar: Translations = {
       colCustomer: "العميل", colOpenBalance: "الرصيد المفتوح",
       agingCurrent: "حالي", aging3160: "31–60 يوم", aging6190: "61–90 يوم", aging90: "+90 يوم",
       empty: "لا يوجد عملاء لديهم رصيد.",
+      paidInto: "مدفوع إلى", cashUsd: "نقداً (دولار)", cashLbp: "نقداً (ليرة)", bank: "البنك",
+      invoices: "الفواتير", colInvoiceNo: "رقم الفاتورة", colPaid: "المدفوع", noInvoices: "لا توجد فواتير لهذا العميل.",
+      invoiceStatus: { OPEN: "مفتوحة", PARTIAL: "مدفوعة جزئياً", PAID: "مدفوعة", VOID: "ملغاة" },
     },
     payables: {
       eyebrow: "ما تدين به للموردين",
@@ -1354,6 +1357,13 @@ const ar: Translations = {
       colYear: "السنة", colMonth: "الشهر", colStatus: "الحالة",
       yearEndClose: "إقفال نهاية السنة", preview: "معاينة", closeYear: "إقفال السنة", netIncome: "صافي الدخل", alreadyClosed: "مُقفلة مسبقاً",
       colAccount: "الحساب", colDebit: "مدين", colCredit: "دائن",
+      readiness: {
+        priorOk: "كل الفترات السابقة مغلقة", priorOpen: "توجد فترات سابقة ما زالت مفتوحة",
+        chainOk: "سلسلة بصمات الدفتر سليمة", chainBroken: "سلسلة بصمات الدفتر مكسورة",
+        unreconciled: (n) => `${n} سطر كشف بنكي غير مطابق هذا الشهر`,
+        openBills: (n) => `${n} فاتورة مورّد مفتوحة بتاريخ هذا الشهر`,
+        unclosedYears: (n) => `${n} سنة مالية سابقة غير مقفلة`,
+      },
     },
     extra: {
       hintArrow: "↲",
