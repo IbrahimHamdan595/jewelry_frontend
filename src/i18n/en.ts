@@ -1259,7 +1259,7 @@ export interface Translations {
     expenses: {
       eyebrow: string; title: string; description: string; recordBill: string;
       vendorPlaceholder: string; amountPlaceholder: string; onCredit: string;
-      paidCash: string; paidBank: string; noVat: string; recordBtn: string; byCategory: string;
+      paidCash: string; paidCashLbp: string; paidBank: string; noVat: string; recordBtn: string; byCategory: string;
       colBill: string; colVendor: string; colDate: string; colTotal: string; colPaid: string;
       colStatus: string; empty: string;
       billRecorded: (billNo: string, status: string, total: string) => string;
@@ -2628,7 +2628,7 @@ const en: Translations = {
       description: "Day-to-day business costs — rent, salaries, utilities, marketing. Record a bill (paid now in cash/bank, or on credit), optionally with input VAT. The report shows where the money went.",
       recordBill: "Record an expense / bill",
       vendorPlaceholder: "Vendor", amountPlaceholder: "Amount",
-      onCredit: "On credit (Vendor AP)", paidCash: "Paid — Cash", paidBank: "Paid — Bank",
+      onCredit: "On credit (Vendor AP)", paidCash: "Paid — Cash", paidCashLbp: "Paid — Cash (LBP)", paidBank: "Paid — Bank",
       noVat: "No VAT", recordBtn: "Record", byCategory: "Expense by category",
       colBill: "Bill", colVendor: "Vendor", colDate: "Date", colTotal: "Total", colPaid: "Paid",
       colStatus: "Status", empty: "No bills recorded yet.",

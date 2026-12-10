@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, fireEvent, within } from "@testing-library/react";
 import Expenses from "@/app/admin/accounting/expenses/page";
+import { ApiError, downloadFile } from "@/lib/api-client";
 import { renderWithSwitch } from "@/test/language-shell";
 import en from "@/i18n/en";
 import ar from "@/i18n/ar";
@@ -94,5 +95,25 @@ describe("expenses — the bills table names each status (NEX-64)", () => {
   it("English reads as it did: the codes", async () => {
     renderWithSwitch(<Expenses />, "en");
     expect(await statusOf("BILL-000002")).toBe("PARTIAL");
+  });
+});
+
+describe("expenses — paying from LBP cash, and the bill PDF refusal", () => {
+  it("choosing 'Paid — Cash (LBP)' sends payment_system_key 'CASH_LBP'", async () => {
+    lib.createBill.mockResolvedValue({ bill_no: "BILL-000005", total: "120.00", status: "PAID" });
+    renderWithSwitch(<Expenses />, "en");
+    await screen.findByText("BILL-000001");
+    fireEvent.change(screen.getByRole("option", { name: en.accounting.expenses.paidCashLbp }).closest("select") as HTMLElement, { target: { value: "CASH_LBP" } });
+    await recordBill(en);
+    await screen.findByRole("status");
+    expect(lib.createBill).toHaveBeenCalledWith(expect.objectContaining({ payment_system_key: "CASH_LBP" }));
+  });
+
+  it("the bill PDF button shows the server's refusal instead of failing silently", async () => {
+    vi.mocked(downloadFile).mockRejectedValueOnce(new ApiError(404, "PDF export is not available yet."));
+    renderWithSwitch(<Expenses />, "en");
+    await screen.findByText("BILL-000001");
+    fireEvent.click(screen.getAllByRole("button", { name: en.accounting.common.pdf })[0]);
+    expect(await screen.findByText("PDF export is not available yet.")).toBeInTheDocument();
   });
 });

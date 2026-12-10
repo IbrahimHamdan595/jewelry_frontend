@@ -69,6 +69,12 @@ export default function Expenses() {
     setRate(currency === "USD" ? "1" : lbpRate);
   }
 
+  async function billPdf(b: BillT) {
+    setError(null);
+    try { await downloadFile(`/accounting/expenses/bills/${b.id}/pdf?lang=${lang}`, `bill-${b.bill_no}.pdf`); }
+    catch (e) { setError(errorMessage(e, t.errors.actionFailed)); }
+  }
+
   async function record() {
     setError(null); setRecorded(null);
     try {
@@ -109,6 +115,7 @@ export default function Expenses() {
         <select value={paid} onChange={(e) => setPaid(e.target.value)} className={SELECT}>
           <option value="">{a.onCredit}</option>
           <option value="CASH">{a.paidCash}</option>
+          <option value="CASH_LBP">{a.paidCashLbp}</option>
           <option value="BANK">{a.paidBank}</option>
         </select>
         <select value={taxCode} onChange={(e) => setTaxCode(e.target.value)} className={SELECT}>
@@ -129,7 +136,7 @@ export default function Expenses() {
             { key: "amount_paid", label: a.colPaid, align: "end", render: (b: BillT) => <Money value={b.amount_paid} dash /> },
             { key: "status", label: a.colStatus, render: (b: BillT) => billStatus(b.status) },
             { key: "pdf", label: c.pdf, align: "end", render: (b: BillT) => (
-              <button onClick={() => downloadFile(`/accounting/expenses/bills/${b.id}/pdf?lang=${lang}`, `bill-${b.bill_no}.pdf`)}
+              <button onClick={() => billPdf(b)}
                       className="text-gold hover:underline text-xs">{c.pdf}</button>
             ) },
           ]}

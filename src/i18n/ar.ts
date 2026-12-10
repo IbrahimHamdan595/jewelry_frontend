@@ -1328,7 +1328,7 @@ const ar: Translations = {
       description: "التكاليف اليومية للعمل — الإيجار والرواتب والخدمات والتسويق. سجّل فاتورة (مدفوعة الآن نقداً/بالمصرف، أو بالأجل)، مع ضريبة مدخلات اختيارية. يُظهر التقرير أين ذهب المال.",
       recordBill: "تسجيل مصروف / فاتورة",
       vendorPlaceholder: "المورّد", amountPlaceholder: "المبلغ",
-      onCredit: "بالأجل (ذمم الموردين)", paidCash: "مدفوع — نقداً", paidBank: "مدفوع — مصرف",
+      onCredit: "بالأجل (ذمم الموردين)", paidCash: "مدفوع — نقداً", paidCashLbp: "مدفوع — نقداً (ليرة)", paidBank: "مدفوع — مصرف",
       noVat: "بدون ضريبة", recordBtn: "تسجيل", byCategory: "المصاريف حسب الفئة",
       colBill: "الفاتورة", colVendor: "المورّد", colDate: "التاريخ", colTotal: "الإجمالي", colPaid: "المدفوع",
       colStatus: "الحالة", empty: "لم تُسجَّل أي فواتير بعد.",
