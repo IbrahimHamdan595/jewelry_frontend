@@ -69,6 +69,19 @@ describe("bank — the received amount does not outlive its transfer", () => {
   });
 });
 
+describe("bank — each balance is in its account's own currency", () => {
+  it("an LBP account shows lira, not dollars; the USD base column stays USD", async () => {
+    lib.cashPosition.mockResolvedValue({
+      accounts: [{ id: "b3", name: "Bank LBP", account_type: "BANK", currency: "LBP", balance_money: "8950000.00", balance_base: "100.00", last_reconciled_at: null }],
+    });
+    renderWithSwitch(<BankPage />, "en");
+    await screen.findByText("Bank LBP");
+    expect(screen.getByText("ل.ل 8,950,000")).toBeInTheDocument();
+    expect(screen.getByText("$100.00")).toBeInTheDocument();
+    expect(screen.queryByText("$8,950,000.00")).toBeNull();
+  });
+});
+
 describe("bank — failures are said, in the UI language (NEX-64)", () => {
   it("'Adopt seeded accounts' failing is no longer silent", async () => {
     lib.adoptSeeded.mockRejectedValue(new TypeError("Failed to fetch"));

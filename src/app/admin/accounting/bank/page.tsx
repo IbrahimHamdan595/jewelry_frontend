@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { bank, BankAccountT } from "@/lib/accounting";
-import { today } from "@/lib/utils";
+import { formatLBP, today } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
 import { PageHeader } from "@/components/accounting/PageHeader";
 import { SectionCard } from "@/components/accounting/SectionCard";
 import { ActionBar } from "@/components/accounting/ActionBar";
 import { DataTable } from "@/components/accounting/DataTable";
 import { Money } from "@/components/accounting/Money";
+import { Ltr } from "@/components/shared/Ltr";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorNote, type Failure } from "@/components/accounting/ErrorNote";
@@ -76,7 +77,7 @@ export default function BankPage() {
             { key: "name", label: a.colAccount },
             { key: "account_type", label: a.colType },
             { key: "currency", label: a.colCcy },
-            { key: "balance_money", label: a.colBalance, align: "end", render: (r: BankAccountT) => <Money value={r.balance_money} dash /> },
+            { key: "balance_money", label: a.colBalance, align: "end", render: (r: BankAccountT) => r.currency === "LBP" && Number(r.balance_money) ? <Ltr className="tabular-nums">{formatLBP(r.balance_money)}</Ltr> : <Money value={r.balance_money} dash /> },
             { key: "balance_base", label: a.colUsdBase, align: "end", render: (r: BankAccountT) => <Money value={r.balance_base} dash /> },
             { key: "last_reconciled_at", label: a.colLastReconciled, render: (r: BankAccountT) => r.last_reconciled_at ? r.last_reconciled_at.slice(0, 10) : "—" },
           ]}
