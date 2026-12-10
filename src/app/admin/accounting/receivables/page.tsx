@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ar, CustomerT } from "@/lib/accounting";
 import { apiFetcher, downloadFile } from "@/lib/api-client";
 import { ErrorNote, type Failure } from "@/components/accounting/ErrorNote";
-import { firstOfYear, today } from "@/lib/utils";
+import { firstOfYear, formatLBP, formatUSD, today } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
 import { PageHeader } from "@/components/accounting/PageHeader";
 import { SectionCard } from "@/components/accounting/SectionCard";
@@ -19,6 +19,9 @@ import { Ltr } from "@/components/shared/Ltr";
 const SELECT = "border border-gray-200 rounded px-3 py-2.5 text-sm bg-white focus:border-gold focus:outline-none";
 
 type InvoiceT = Awaited<ReturnType<typeof ar.listInvoices>>["items"][number];
+
+// An invoice is in its own currency; the amounts are not USD for an LBP one.
+const invoiceMoney = (i: InvoiceT, v: string) => (i.currency === "LBP" ? formatLBP(v) : formatUSD(v));
 
 export default function Receivables() {
   const { t, lang } = useLang();
@@ -200,8 +203,8 @@ export default function Receivables() {
             columns={[
               { key: "invoice_no", label: a.colInvoiceNo, render: (i: InvoiceT) => <Ltr>{i.invoice_no}</Ltr> },
               { key: "invoice_date", label: c.date, render: (i: InvoiceT) => <Ltr>{i.invoice_date}</Ltr> },
-              { key: "total", label: c.total, align: "end", render: (i: InvoiceT) => <Money value={i.total} /> },
-              { key: "amount_paid", label: a.colPaid, align: "end", render: (i: InvoiceT) => <Money value={i.amount_paid} /> },
+              { key: "total", label: c.total, align: "end", render: (i: InvoiceT) => <Ltr className="tabular-nums">{invoiceMoney(i, i.total)}</Ltr> },
+              { key: "amount_paid", label: a.colPaid, align: "end", render: (i: InvoiceT) => <Ltr className="tabular-nums">{invoiceMoney(i, i.amount_paid)}</Ltr> },
               { key: "status", label: t.common.status, render: (i: InvoiceT) => a.invoiceStatus[i.status as keyof typeof a.invoiceStatus] ?? i.status },
               { key: "pdf", label: c.pdf, align: "end", render: (i: InvoiceT) => (
                 <button onClick={() => invoicePdf(i)} className="text-gold hover:underline text-xs">{c.pdf}</button>

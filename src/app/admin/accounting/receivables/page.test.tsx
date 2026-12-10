@@ -102,8 +102,8 @@ describe("receivables — a refused statement PDF shows the server's reason", ()
 });
 
 const INVOICES = [
-  { id: "i1", invoice_no: "INV-2026-000001", customer_id: "c1", invoice_date: "2026-09-01", total: "500.00", amount_paid: "100.00", status: "PARTIAL" },
-  { id: "i2", invoice_no: "INV-2026-000002", customer_id: "c1", invoice_date: "2026-09-03", total: "75.00", amount_paid: "75.00", status: "PAID" },
+  { id: "i1", invoice_no: "INV-2026-000001", customer_id: "c1", invoice_date: "2026-09-01", total: "500.00", amount_paid: "100.00", status: "PARTIAL", currency: "USD" },
+  { id: "i2", invoice_no: "INV-2026-000002", customer_id: "c1", invoice_date: "2026-09-03", total: "6712500", amount_paid: "6712500", status: "PAID", currency: "LBP" },
 ];
 
 describe("receivables — paid into follows the receipt's currency", () => {
@@ -172,6 +172,15 @@ describe("receivables — a customer's invoices", () => {
     expect(within(screen.getByText("INV-2026-000002").closest("tr") as HTMLElement).getByText("Paid")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: en.accounting.receivables.invoices }));
     expect(screen.queryByText("INV-2026-000001")).toBeNull();
+  });
+
+  it("each invoice shows its amounts in its own currency", async () => {
+    await openInvoices("en");
+    const usd = within(screen.getByText("INV-2026-000001").closest("tr") as HTMLElement);
+    expect(usd.getByText("$500.00")).toBeInTheDocument();
+    const lbp = within(screen.getByText("INV-2026-000002").closest("tr") as HTMLElement);
+    expect(lbp.getAllByText("ل.ل 6,712,500")).toHaveLength(2); // total and paid
+    expect(lbp.queryByText(/\$/)).toBeNull();
   });
 
   it("each invoice row's PDF button downloads invoices/{id}/pdf?lang=ar in Arabic, named invoice-{invoice_no}.pdf", async () => {

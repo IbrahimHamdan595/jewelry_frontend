@@ -91,7 +91,7 @@ export type CustomerT = { id: string; name: string; phone: string | null; curren
 export const ar = {
   listCustomers: () => api.get<{ items: CustomerT[] }>("/accounting/ar/customers"),
   createCustomer: (b: { name: string; phone?: string; credit_limit?: string }) => api.post<CustomerT>("/accounting/ar/customers", b),
-  listInvoices: (customerId?: string) => api.get<{ items: Array<{ id: string; invoice_no: string; invoice_date: string; total: string; amount_paid: string; status: string }> }>(`/accounting/ar/invoices${customerId ? `?customer_id=${customerId}` : ""}`),
+  listInvoices: (customerId?: string) => api.get<{ items: Array<{ id: string; invoice_no: string; invoice_date: string; total: string; amount_paid: string; status: string; currency: string }> }>(`/accounting/ar/invoices${customerId ? `?customer_id=${customerId}` : ""}`),
   createInvoice: (b: { customer_id: string; invoice_date: string; vat_percent: string; memo?: string; lines: { description: string; quantity: number; unit_price: string }[] }) =>
     api.post<{ invoice_no: string; total: string }>("/accounting/ar/invoices", b),
   createReceipt: (b: { customer_id: string; receipt_date: string; amount: string; payment_system_key: string; currency?: string; fx_rate?: string }) =>
