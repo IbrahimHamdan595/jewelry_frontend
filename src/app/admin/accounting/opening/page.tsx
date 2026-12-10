@@ -56,13 +56,17 @@ export default function OpeningBalances() {
   useEffect(() => {
     apiFetcher<Settings>("/settings").then((s) => setAutoPost(s.accounting_auto_post_enabled === true)).catch((e) => setFailure({ err: e, during: "load" }));
     apiFetcher<{ items: Supplier[] }>("/suppliers?is_active=true&page_size=200").then((r) => setSuppliers(r.items)).catch((e) => setFailure({ err: e, during: "load" }));
-    ar.listCustomers().then((r) => setCustomers(r.items)).catch((e) => setFailure({ err: e, during: "load" }));
+    // USD only until the accountant answers on LBP customers; an LBP customer's invoice would post the amount as LBP.
+    ar.listCustomers().then((r) => setCustomers(r.items.filter((x) => x.currency === "USD"))).catch((e) => setFailure({ err: e, during: "load" }));
   }, []);
   // Not known yet counts as locked: nothing may be typed against live auto-posting.
   const locked = autoPost !== false;
 
   // The opening date: the entry's as_of and the date of each customer-debt invoice.
   const [asOf, setAsOf] = useState(today());
+
+  // One debt request at a time, across both forms: a double click must not post twice.
+  const [busy, setBusy] = useState(false);
 
   // ── Supplier debts ──
   const [supplierId, setSupplierId] = useState("");
@@ -75,9 +79,11 @@ export default function OpeningBalances() {
   const debtBad = invalid(cash, 2) || KARATS.some((k) => invalid(grams[k] ?? "", 3));
 
   async function recordSupplierDebt() {
+    if (busy) return;
     setFailure(null);
     const supplier = suppliers.find((s) => s.id === supplierId);
     if (!supplier) return;
+    setBusy(true);
     try {
       await api.post(`/suppliers/${supplierId}/purchases`, {
         payment_mode: cashDue && hasGrams ? "MIXED" : hasGrams ? "GOLD" : "CASH",
@@ -87,6 +93,7 @@ export default function OpeningBalances() {
       setDebts((d) => [...d, { key: d.length, supplier, cash: cashDue, grams: gramsDue }]);
       setCash(""); setGrams({});
     } catch (e) { setFailure({ err: e, during: "action" }); }
+    finally { setBusy(false); }
   }
 
   // ── Customer debts ──
@@ -96,9 +103,11 @@ export default function OpeningBalances() {
   const owedAmount = amountOf(owed, 2);
 
   async function recordCustomerDebt() {
+    if (busy) return;
     setFailure(null);
     const customer = customers.find((x) => x.id === customerId);
     if (!customer || !owedAmount) return;
+    setBusy(true);
     try {
       const inv = await ar.createInvoice({
         customer_id: customerId, invoice_date: asOf, vat_percent: "0", memo: "Opening balance",
@@ -107,6 +116,7 @@ export default function OpeningBalances() {
       setInvoices((l) => [...l, { invoice_no: inv.invoice_no, customer: customer.name, total: inv.total }]);
       setOwed("");
     } catch (e) { setFailure({ err: e, during: "action" }); }
+    finally { setBusy(false); }
   }
 
   // ── Opening entry ──
@@ -156,7 +166,7 @@ export default function OpeningBalances() {
               <Input inputMode="decimal" value={grams[k] ?? ""} onChange={(e) => setGrams((g) => ({ ...g, [k]: e.target.value }))} disabled={locked} className={num} />
             </Field>
           ))}
-          <Button onClick={recordSupplierDebt} disabled={locked || !supplierId || debtBad || (!cashDue && !hasGrams)}>{o.recordDebt}</Button>
+          <Button onClick={recordSupplierDebt} disabled={locked || busy || !supplierId || debtBad || (!cashDue && !hasGrams)}>{o.recordDebt}</Button>
         </div>
         {debts.length > 0 && (
           <div className="mt-5 -mx-5 -mb-5 border-t border-gray-100">
@@ -181,16 +191,16 @@ export default function OpeningBalances() {
 
       <SectionCard title={o.customerTitle}>
         <div className="flex flex-wrap items-end gap-3">
-          <Field label={c.customer}>
+          <Field label={o.customer}>
             <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} disabled={locked} className={SELECT}>
-              <option value="">{c.customer}…</option>
+              <option value="">{o.customer}…</option>
               {customers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </Field>
           <Field label={o.amountOwed}>
             <Input inputMode="decimal" value={owed} onChange={(e) => setOwed(e.target.value)} disabled={locked} className={num} />
           </Field>
-          <Button onClick={recordCustomerDebt} disabled={locked || !customerId || !owedAmount || invalid(owed, 2)}>{o.recordDebt}</Button>
+          <Button onClick={recordCustomerDebt} disabled={locked || busy || !customerId || !owedAmount || invalid(owed, 2)}>{o.recordDebt}</Button>
         </div>
         {invoices.length > 0 && (
           <div className="mt-5 -mx-5 -mb-5 border-t border-gray-100">

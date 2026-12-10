@@ -149,6 +149,60 @@ describe("opening balances", () => {
     expect(await screen.findByText("The customer is inactive.")).toBeInTheDocument();
   });
 
+  it("two quick clicks on Record debt send one supplier request", async () => {
+    lib.post.mockReturnValue(new Promise(() => {}));
+    await ready();
+    pickSupplier();
+    type(o.cashOwed, "500");
+    const btn = screen.getAllByRole("button", { name: o.recordDebt })[0];
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(lib.post).toHaveBeenCalledTimes(1);
+    expect(btn).toBeDisabled();
+  });
+
+  it("two quick clicks on Record debt send one customer invoice", async () => {
+    lib.createInvoice.mockReturnValue(new Promise(() => {}));
+    await ready();
+    fireEvent.change(screen.getAllByRole("combobox")[1], { target: { value: "c1" } });
+    type(o.amountOwed, "250");
+    const btn = screen.getAllByRole("button", { name: o.recordDebt })[1];
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(lib.createInvoice).toHaveBeenCalledTimes(1);
+    expect(btn).toBeDisabled();
+  });
+
+  it("the customer picker lists USD customers only", async () => {
+    lib.listCustomers.mockResolvedValue({ items: [
+      { id: "c1", name: "Rima Haddad", phone: null, currency: "USD", credit_limit: null },
+      { id: "c2", name: "Nabil Khoury", phone: null, currency: "LBP", credit_limit: null },
+    ] });
+    await ready();
+    expect(await screen.findByRole("option", { name: "Rima Haddad" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Nabil Khoury" })).toBeNull();
+  });
+
+  it("settings failed to load: all three forms stay disabled and the error shows", async () => {
+    lib.settings.mockRejectedValue(new ApiError(500, "Settings are unavailable."));
+    renderWithSwitch(<OpeningBalances />, "en");
+    expect(await screen.findByText("Settings are unavailable.")).toBeInTheDocument();
+    await screen.findAllByRole("option", { name: "Gold Souk Ltd" });
+    expect(screen.queryByText(o.autoPostOn)).toBeNull();
+    for (const cb of screen.getAllByRole("combobox")) expect(cb).toBeDisabled();
+    for (const name of [o.cashOwed, o.amountOwed, o.cashUsd, o.goldRate]) expect(label(name)).toBeDisabled();
+    expect(screen.getByRole("button", { name: o.postBtn })).toBeDisabled();
+  });
+
+  it("settings not answered yet: the forms are disabled and no notice shows", async () => {
+    lib.settings.mockReturnValue(new Promise(() => {}));
+    renderWithSwitch(<OpeningBalances />, "en");
+    await screen.findAllByRole("option", { name: "Gold Souk Ltd" });
+    expect(screen.queryByText(o.autoPostOn)).toBeNull();
+    for (const cb of screen.getAllByRole("combobox")) expect(cb).toBeDisabled();
+    expect(screen.getByRole("button", { name: o.postBtn })).toBeDisabled();
+  });
+
   it("an accountant cannot open the page", () => {
     expect(canAccess("ACCOUNTANT", "/admin/accounting/opening")).toBe(false);
     expect(canAccess("ADMIN", "/admin/accounting/opening")).toBe(true);

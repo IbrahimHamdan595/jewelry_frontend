@@ -1228,7 +1228,7 @@ export interface Translations {
       supplierTitle: string; customerTitle: string; entryTitle: string;
       cashOwed: string; gramsOwed: (karat: string) => string; amountOwed: string;
       recordDebt: string; viewSupplier: string; colSupplier: string; colCustomer: string; colInvoiceNo: string;
-      colCash: string; colGrams: string; debtRecorded: string;
+      colCash: string; colGrams: string; debtRecorded: string; customer: string;
       date: string; cashUsd: string; bank: string; pettyCash: string; customersOwe: string; customersOweHint: string; goldRate: string;
       lbpNote: string; postBtn: string; confirmTitle: string; confirmBody: string;
       posted: (entryNo: string) => string; openJournal: string;
@@ -2521,7 +2521,7 @@ const en: Translations = {
       periodsTitle: "Periods",
       periodsDesc: "Open/close months; year-end closing.",
       openingTitle: "Opening balances",
-      openingDesc: "Launch day: what suppliers and customers owe, and the opening cash and gold.",
+      openingDesc: "Launch day: what the shop owes suppliers, what customers owe the shop, and the opening cash and gold.",
     },
     coa: {
       eyebrow: "The master account list",
@@ -2575,7 +2575,7 @@ const en: Translations = {
       cashOwed: "Cash owed (USD)", gramsOwed: (karat) => `${karat} grams owed`, amountOwed: "Amount owed (USD)",
       recordDebt: "Record debt", viewSupplier: "View supplier",
       colSupplier: "Supplier", colCustomer: "Customer", colInvoiceNo: "Invoice no", colCash: "Cash (USD)", colGrams: "Grams owed",
-      debtRecorded: "Recorded",
+      debtRecorded: "Recorded", customer: "Customer",
       date: "Date", cashUsd: "Cash (USD)", bank: "Bank", pettyCash: "Petty cash",
       customersOwe: "Customers owe (USD)",
       customersOweHint: "must equal the debts recorded above; Payables/Receivables verify checks it",
