@@ -1194,6 +1194,7 @@ export interface Translations {
       statementsTitle: string; statementsDesc: string;
       kpisTitle: string; kpisDesc: string;
       periodsTitle: string; periodsDesc: string;
+      openingTitle: string; openingDesc: string;
     };
     coa: {
       eyebrow: string; title: string; description: string; seedBtn: string;
@@ -1221,6 +1222,16 @@ export interface Translations {
       colDate: string; colEntry: string; colMemo: string;
       colDebit: string; colCredit: string; colRunning: string;
       colGramsDr: string; colGramsCr: string; colRunningGrams: string; empty: string;
+    };
+    opening: {
+      eyebrow: string; title: string; description: string; autoPostOn: string;
+      supplierTitle: string; customerTitle: string; entryTitle: string;
+      cashOwed: string; gramsOwed: (karat: string) => string; amountOwed: string;
+      recordDebt: string; viewSupplier: string; colSupplier: string; colCustomer: string; colInvoiceNo: string;
+      colCash: string; colGrams: string; debtRecorded: string;
+      date: string; cashUsd: string; bank: string; pettyCash: string; customersOwe: string; customersOweHint: string; goldRate: string;
+      lbpNote: string; postBtn: string; confirmTitle: string; confirmBody: string;
+      posted: (entryNo: string) => string; openJournal: string;
     };
     receivables: {
       eyebrow: string; title: string; description: string; newCustomer: string;
@@ -2509,6 +2520,8 @@ const en: Translations = {
       kpisDesc: "Turnover, margins, days-to-pay/collect.",
       periodsTitle: "Periods",
       periodsDesc: "Open/close months; year-end closing.",
+      openingTitle: "Opening balances",
+      openingDesc: "Launch day: what suppliers and customers owe, and the opening cash and gold.",
     },
     coa: {
       eyebrow: "The master account list",
@@ -2550,6 +2563,28 @@ const en: Translations = {
       colDebit: "Debit (USD)", colCredit: "Credit (USD)", colRunning: "Running balance",
       colGramsDr: "Grams Dr", colGramsCr: "Grams Cr", colRunningGrams: "Running grams",
       empty: "Pick an account and date range, then run.",
+    },
+    opening: {
+      eyebrow: "Launch day",
+      title: "Opening balances",
+      description: "Enter what the shop already owes suppliers, what customers already owe the shop, and the opening cash and gold figures. Each part posts once, so check the numbers before you post.",
+      autoPostOn: "Turn off auto-posting in Settings before entering opening balances; turn it on again after posting.",
+      supplierTitle: "Supplier debts at launch",
+      customerTitle: "Customer debts at launch",
+      entryTitle: "Opening entry",
+      cashOwed: "Cash owed (USD)", gramsOwed: (karat) => `${karat} grams owed`, amountOwed: "Amount owed (USD)",
+      recordDebt: "Record debt", viewSupplier: "View supplier",
+      colSupplier: "Supplier", colCustomer: "Customer", colInvoiceNo: "Invoice no", colCash: "Cash (USD)", colGrams: "Grams owed",
+      debtRecorded: "Recorded",
+      date: "Date", cashUsd: "Cash (USD)", bank: "Bank", pettyCash: "Petty cash",
+      customersOwe: "Customers owe (USD)",
+      customersOweHint: "must equal the debts recorded above; Payables/Receivables verify checks it",
+      goldRate: "Gold 24K rate",
+      lbpNote: "LBP cash: after posting, add it on the journal screen as Cash (LBP) against Opening Balance Equity at the day's rate.",
+      postBtn: "Post opening balances",
+      confirmTitle: "Post opening balances?",
+      confirmBody: "This posts once. To redo it, reverse the entry in the journal first.",
+      posted: (entryNo) => `Posted as ${entryNo}`, openJournal: "Open the journal",
     },
     receivables: {
       eyebrow: "Money owed to you",

@@ -94,6 +94,7 @@ export default function AccountingHome() {
       key: "controls", title: a.landing.groupControls, desc: a.landing.groupControlsDesc,
       cards: [
         { href: "/admin/accounting/periods", title: a.landing.periodsTitle, desc: a.landing.periodsDesc },
+        ...(user?.role === "ADMIN" ? [{ href: "/admin/accounting/opening", title: a.landing.openingTitle, desc: a.landing.openingDesc }] : []),
       ],
     },
   ];

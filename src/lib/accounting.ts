@@ -65,6 +65,8 @@ export const accounting = {
   reverseEntry: (id: string) => api.post<JournalEntry>(`/accounting/journal-entries/${id}/reverse`),
   trialBalance: (asOf: string) => api.get<TrialBalance>(`/accounting/trial-balance?as_of=${asOf}`),
   verify: () => api.get<LedgerVerify>("/accounting/ledger/verify"),
+  opening: (b: { as_of: string; cash_lines: { system_key: string; amount: string }[]; gold_rate_24k?: string }) =>
+    api.post<JournalEntry>("/accounting/opening-balances", b),
 };
 
 export type BankAccountT = {
