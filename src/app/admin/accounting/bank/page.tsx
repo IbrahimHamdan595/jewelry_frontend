@@ -56,7 +56,7 @@ export default function BankPage() {
     try {
       const r = await bank.transfer({ from_account_id: from, to_account_id: to, amount,
         dest_amount: destAmount || undefined, memo: "transfer", entry_date: tDate });
-      setPostedEntry(r.entry_no); await load();
+      setPostedEntry(r.entry_no); setDestAmount(""); await load();
     } catch (e) { setFailure({ err: e, during: "action" }); }
   }
 

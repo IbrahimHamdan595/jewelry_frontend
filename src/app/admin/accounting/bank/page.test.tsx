@@ -53,6 +53,22 @@ describe("bank — a posted transfer is confirmed in the UI language (NEX-64)", 
   });
 });
 
+describe("bank — the received amount does not outlive its transfer", () => {
+  it("a second transfer after a cross-currency one sends no dest_amount", async () => {
+    lib.transfer.mockResolvedValue({ entry_no: "JE-2026-000042" });
+    renderWithSwitch(<BankPage />, "en");
+    await screen.findByText("Bank Audi");
+    fireEvent.change(screen.getByPlaceholderText(en.accounting.bank.destAmountPlaceholder), { target: { value: "9000000" } });
+    await transfer(en);
+    await screen.findByText("Posted JE-2026-000042");
+    expect(lib.transfer).toHaveBeenLastCalledWith(expect.objectContaining({ dest_amount: "9000000" }));
+    expect(screen.getByPlaceholderText(en.accounting.bank.destAmountPlaceholder)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: en.accounting.bank.transfer }));
+    await waitFor(() => expect(lib.transfer).toHaveBeenCalledTimes(2));
+    expect(lib.transfer).toHaveBeenLastCalledWith(expect.objectContaining({ dest_amount: undefined }));
+  });
+});
+
 describe("bank — failures are said, in the UI language (NEX-64)", () => {
   it("'Adopt seeded accounts' failing is no longer silent", async () => {
     lib.adoptSeeded.mockRejectedValue(new TypeError("Failed to fetch"));
