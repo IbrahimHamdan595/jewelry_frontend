@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import ProductsPage from "@/app/admin/products/page";
 import { LanguageProvider } from "@/context/LanguageContext";
 import ar from "@/i18n/ar";
+import en from "@/i18n/en";
+import { api as apiMock, ApiError } from "@/lib/api-client";
+import { calculatePrice } from "@/lib/utils";
 
 const product = (over: Record<string, unknown>) => ({
   id: "p1", code: "RNG-0042", name_en: "Twisted Ring", name_ar: "خاتم مجدول", category: "Rings", category_id: "c1",
@@ -12,13 +15,15 @@ const product = (over: Record<string, unknown>) => ({
   stone_count: null, stone_cert: null, stone_note: null, created_at: "2026-09-05T10:00:00Z", updated_at: "2026-09-05T10:00:00Z", ...over,
 });
 const list = { items: [product({}), product({ id: "p2", code: "BRC-0007", name_en: "Rope Bracelet", is_active: false, is_used: false, status: "AVAILABLE", stone_value_usd: null, on_hand_qty: 5, min_stock_qty: null })], total: 45, page: 1, page_size: 20 };
+const mutate = vi.hoisted(() => vi.fn());
+const settings = vi.hoisted(() => ({ value: { markup_k18: 0, markup_k21: 0, markup_k24: 0 } }));
 vi.mock("swr", () => ({
-  default: (key: string) => ({ data: key === "/categories" ? [{ id: "c1", name_en: "Rings", name_ar: "خواتم" }] : key?.startsWith("/products") ? list : undefined, error: undefined, isLoading: false, isValidating: false, mutate: vi.fn() }),
+  default: (key: string) => ({ data: key === "/categories" ? [{ id: "c1", name_en: "Rings", name_ar: "خواتم" }] : key === "/settings" ? settings.value : key?.startsWith("/products") ? list : undefined, error: undefined, isLoading: false, isValidating: false, mutate }),
 }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/admin/products" }));
 const gold = vi.hoisted(() => ({ rate: { rate_24k: 100 } as unknown }));
 vi.mock("@/hooks/useGoldRate", () => ({ useGoldRate: () => ({ rate: gold.rate }) }));
-vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/lib/api-client")>()), apiFetcher: vi.fn(), api: { patch: vi.fn(), delete: vi.fn() } }));
+vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/lib/api-client")>()), apiFetcher: vi.fn(), api: { patch: vi.fn(), delete: vi.fn(), post: vi.fn() } }));
 
 // Database values: product names and codes, and the category name.
 const DATA = ["Twisted Ring", "Rope Bracelet", "RNG-0042", "BRC-0007", "Rings"];
@@ -96,20 +101,30 @@ describe("products list in English is unchanged", () => {
 // NEX-54: the Live Price column is computed from GET /gold-price, whose rates are
 // moving from JSON numbers to exact decimal strings.
 describe("products list — live price from a string or a number rate (NEX-54)", () => {
-  afterEach(() => { gold.rate = { rate_24k: 100 }; });
+  afterEach(() => { gold.rate = { rate_24k: 100 }; settings.value = { markup_k18: 0, markup_k21: 0, markup_k24: 0 }; });
 
   const livePrices = () => screen.getAllByRole("row").slice(1).map((row) => row.querySelectorAll("td")[7].textContent);
 
   it("prices every row identically for both shapes", () => {
-    // 141.66 × 0.875 × 4.25 g = 526.80 → +10% = 579.48 → + $15 making = 594.48
+    // 141.66 × 0.875 × 4.25 g = 526.80 → +10% = 579.48 → + $15 making + $120 stone = 714.48
     gold.rate = { rate_24k: 141.66 };
     const numeric = renderPage("en");
-    expect(livePrices()).toEqual(["$594.48", "$594.48"]);
+    expect(livePrices()).toEqual(["$714.48", "$594.48"]);
     numeric.unmount();
 
     gold.rate = { rate_24k: "141.66" };
     renderPage("en");
-    expect(livePrices()).toEqual(["$594.48", "$594.48"]);
+    expect(livePrices()).toEqual(["$714.48", "$594.48"]);
+  });
+
+  it("adds the stone value and the karat markup, like the form preview and the till lookup", () => {
+    settings.value = { markup_k18: 0, markup_k21: 2, markup_k24: 0 };
+    gold.rate = { rate_24k: 141.66 };
+    renderPage("en");
+    // (141.66 × 0.875 + $2) × 4.25 g = 535.30 → +10% = 588.83 → + $15 making + $120 stone = 723.83
+    const withBoth = calculatePrice({ rate24k: 141.66, karat: "K21", weightGrams: 4.25, marginPercent: 10, makingCharge: 15, karatMarkup: 2, stoneValue: 120 });
+    expect(withBoth.finalPrice).toBe(723.83);
+    expect(livePrices()).toEqual(["$723.83", "$603.83"]);
   });
 
   it("shows the missing-amount dash, never a price built on zero, when the rate cannot be read", () => {
@@ -129,5 +144,46 @@ describe("products list — the stones badge reads the stone value as a number",
     list.items[0] = product({ stone_value_usd });
     renderPage("en");
     expect(screen.queryAllByText("💎 Stones")).toHaveLength(count);
+  });
+});
+
+describe("products list — adjust a product's stock (I2)", () => {
+  const post = vi.mocked(apiMock.post);
+  afterEach(() => { post.mockReset(); mutate.mockClear(); });
+
+  function openAndFill() {
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: en.unitCatalog.rowAction(en.unitCatalog.adjustStock, "RNG-0042") }));
+    expect(screen.getByText(/On hand/i)).toHaveTextContent("RNG-0042");
+    fireEvent.change(screen.getByLabelText(en.unitCatalog.deltaQty), { target: { value: "-1" } });
+    fireEvent.change(screen.getByLabelText(en.unitCatalog.notes), { target: { value: "dropped" } });
+    fireEvent.click(screen.getByRole("button", { name: en.unitCatalog.apply }));
+  }
+
+  it("Adjust stock on a product posts {target_type: 'PRODUCT', target_id, delta: '-1', reason, notes} and refreshes the list", async () => {
+    post.mockResolvedValue({});
+    openAndFill();
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(post).toHaveBeenCalledWith("/adjustments", { target_type: "PRODUCT", target_id: "p1", delta: "-1", reason: "CORRECTION", notes: "dropped" });
+    expect(screen.queryByText(en.unitCatalog.deltaQty)).toBeNull();
+  });
+
+  it.each([
+    [409, "Cannot adjust RNG-0042: it was melted."],
+    [422, "Adjustment would push on_hand_qty below zero: current 1, delta -5"],
+  ])("a %i from the backend shows its text in the dialog (mocked ApiError)", async (status, detail) => {
+    post.mockRejectedValue(new ApiError(status, detail));
+    openAndFill();
+    expect(await screen.findByRole("alert")).toHaveTextContent(detail);
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("a MELTED row has a disabled adjust button", () => {
+    list.items[0] = product({ status: "MELTED" });
+    renderPage("en");
+    const btn = screen.getByRole("button", { name: en.unitCatalog.rowAction(en.unitCatalog.adjustStock, "RNG-0042") });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute("title", en.products.meltedNoAdjust);
+    list.items[0] = product({});
   });
 });

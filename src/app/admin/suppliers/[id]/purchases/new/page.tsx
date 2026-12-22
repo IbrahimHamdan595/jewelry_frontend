@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import useSWR from "swr";
@@ -37,6 +37,7 @@ interface ItemDraft {
     category: string;
     margin_percent: string;
     making_charge: string;
+    stone_cost_usd: string;
   };
 }
 
@@ -54,6 +55,7 @@ const emptyItem = (): ItemDraft => ({
     category: "",
     margin_percent: "20",
     making_charge: "25",
+    stone_cost_usd: "",
   },
 });
 
@@ -145,6 +147,9 @@ export default function NewPurchasePage() {
               making_charge: it.product.making_charge,
               photos: [],
             };
+            if (goldUsesCash && it.product.stone_cost_usd) {
+              (out.product as Record<string, unknown>).stone_cost_usd = it.product.stone_cost_usd;
+            }
           }
           return out;
         }),
@@ -198,7 +203,11 @@ export default function NewPurchasePage() {
             <button
               key={m}
               type="button"
-              onClick={() => setMode(m)}
+              onClick={() => {
+                setMode(m);
+                // GOLD has no cash to book a stone against: the box goes, and so does its value.
+                if (m === "GOLD") setItems(items.map((it) => ({ ...it, product: { ...it.product, stone_cost_usd: "" } })));
+              }}
               aria-pressed={mode === m}
               className={`p-4 rounded border text-start transition-colors ${
                 mode === m
@@ -418,6 +427,7 @@ export default function NewPurchasePage() {
             onRemove={() => removeItem(idx)}
             coinData={coinData}
             ounceData={ounceData}
+            goldUsesCash={goldUsesCash}
           />
         ))}
       </div>
@@ -452,7 +462,7 @@ export default function NewPurchasePage() {
 }
 
 function ItemEditor({
-  idx, item, onChange, onRemove, coinData, ounceData,
+  idx, item, onChange, onRemove, coinData, ounceData, goldUsesCash,
 }: {
   idx: number;
   item: ItemDraft;
@@ -460,8 +470,10 @@ function ItemEditor({
   onRemove: () => void;
   coinData?: UnitTypeListResponse;
   ounceData?: UnitTypeListResponse;
+  goldUsesCash: boolean;
 }) {
   const { t } = useLang();
+  const stoneHintId = useId();
   const sp = t.supplierPurchase;
   // These controls have no visible label (the placeholder is the only hint),
   // so each carries a translated aria-label; the group names the item.
@@ -491,6 +503,22 @@ function ItemEditor({
             onChange={(e) => onChange({ unit_cost_usd: e.target.value })}
             className="w-36 border border-gray-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-gold bg-white"
           />
+          {item.item_kind === "PRODUCT" && goldUsesCash && (
+            <div className="mt-2">
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder={sp.stoneCost}
+                aria-label={sp.stoneCost}
+                aria-describedby={stoneHintId}
+                value={item.product.stone_cost_usd}
+                onChange={(e) => onChange({ product: { ...item.product, stone_cost_usd: e.target.value } })}
+                className="w-36 border border-gray-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-gold bg-white"
+              />
+              <p id={stoneHintId} className="text-[10px] text-gray-400 mt-1 max-w-36">{sp.stoneCostHint}</p>
+            </div>
+          )}
         </div>
         <button
           onClick={onRemove}

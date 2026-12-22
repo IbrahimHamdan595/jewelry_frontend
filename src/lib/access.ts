@@ -32,6 +32,8 @@ function inSection(pathname: string, section: string): boolean {
 }
 
 export function canAccess(role: Role, pathname: string): boolean {
+  // The backend route is admin-only (requireAdmin), unlike the rest of the accounting section.
+  if (inSection(pathname, "/admin/accounting/opening")) return role === "ADMIN";
   if (inSection(pathname, "/admin/accounting")) return role === "ADMIN" || role === "ACCOUNTANT";
   if (inSection(pathname, "/admin")) return role === "ADMIN";
   if (inSection(pathname, "/pos")) return role === "ADMIN" || role === "CASHIER" || role === "ACCOUNTANT";

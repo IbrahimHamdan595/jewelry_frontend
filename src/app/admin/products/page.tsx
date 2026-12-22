@@ -4,15 +4,15 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import useSWR from "swr";
 import Link from "next/link";
 import { TableSkeleton } from "@/components/ui/skeleton";
-import { Plus, Edit2, ToggleLeft, ToggleRight, Trash2, Image as ImageIcon } from "lucide-react";
+import { Plus, Edit2, ToggleLeft, ToggleRight, Trash2, Sliders, Image as ImageIcon } from "lucide-react";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
 import { ErrorRow } from "@/components/ui/error-state";
 import { formatUSD } from "@/lib/utils";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { KaratBadge } from "@/components/shared/KaratBadge";
-import { calculatePrice, cn, toFiniteNumber } from "@/lib/utils";
-import type { ProductListResponse, Category, Product } from "@/types/api";
-import { UnitCatalog } from "@/components/admin/UnitCatalog";
+import { calculatePrice, cn, karatMarkups, toFiniteNumber } from "@/lib/utils";
+import type { ProductListResponse, Category, Product, Settings } from "@/types/api";
+import { UnitCatalog, StockAdjustDialog } from "@/components/admin/UnitCatalog";
 import { ConfirmDeleteDialog } from "@/components/admin/ConfirmDeleteDialog";
 import { useLang } from "@/context/LanguageContext";
 
@@ -104,8 +104,11 @@ function ProductsTab() {
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [delBusy, setDelBusy] = useState(false);
   const [delErr, setDelErr] = useState<string | null>(null);
+  const [adjusting, setAdjusting] = useState<Product | null>(null);
 
   const { data: categories } = useSWR<Category[]>("/categories", apiFetcher);
+  const { data: settings } = useSWR<Settings>("/settings", apiFetcher);
+  const markupMap = karatMarkups(settings);
 
   const params = new URLSearchParams({ search, karat, page: String(page) });
   if (categoryId) params.set("category_id", categoryId);
@@ -182,7 +185,7 @@ function ProductsTab() {
               {!error && !data && <TableSkeleton cols={10} />}
               {data?.items.map((p) => {
                 const heroUrl = p.photos?.find(x => x.isHero)?.url ?? p.photos?.[0]?.url;
-                const priced = rate24k !== null ? calculatePrice({ rate24k, karat: p.karat, weightGrams: Number(p.weight_grams), marginPercent: Number(p.margin_percent), makingCharge: Number(p.making_charge) }) : null;
+                const priced = rate24k !== null ? calculatePrice({ rate24k, karat: p.karat, weightGrams: Number(p.weight_grams), marginPercent: Number(p.margin_percent), makingCharge: Number(p.making_charge), karatMarkup: markupMap[p.karat] ?? 0, stoneValue: toFiniteNumber(p.stone_value_usd) ?? 0 }) : null;
                 return (
                   <tr key={p.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
                     <td className="px-4 py-3">
@@ -248,6 +251,16 @@ function ProductsTab() {
                       <div className="flex items-center gap-2">
                         <Link href={`/admin/products/${p.id}`} aria-label={t.common.edit} className="text-gray-400 hover:text-gold transition-colors"><Edit2 className="w-4 h-4" aria-hidden /></Link>
                         <button
+                          type="button"
+                          onClick={() => setAdjusting(p)}
+                          disabled={p.status === "MELTED"}
+                          className="text-gray-400 hover:text-gold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                          title={p.status === "MELTED" ? pr.meltedNoAdjust : t.unitCatalog.adjustStock}
+                          aria-label={t.unitCatalog.rowAction(t.unitCatalog.adjustStock, p.code)}
+                        >
+                          <Sliders className="w-4 h-4" aria-hidden />
+                        </button>
+                        <button
                           onClick={() => { setDelErr(null); setDeleting(p); }}
                           className="text-gray-400 hover:text-red-600 transition-colors"
                           title={t.deleteDialog.confirm}
@@ -274,6 +287,14 @@ function ProductsTab() {
         )}
       </div>
 
+      {adjusting && (
+        <StockAdjustDialog
+          row={adjusting}
+          adjustmentTarget="PRODUCT"
+          onClose={() => setAdjusting(null)}
+          onSaved={async () => { setAdjusting(null); await mutate(); }}
+        />
+      )}
       <ConfirmDeleteDialog
         open={!!deleting}
         title={deleting ? `${deleting.name_en} (${deleting.code})` : ""}

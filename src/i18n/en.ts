@@ -122,6 +122,8 @@ export interface Translations {
     itemKind: string;
     kind: { PURE_GOLD: string; COIN: string; OUNCE: string; PRODUCT: string };
     unitCost: string;
+    stoneCost: string;
+    stoneCostHint: string;
     removeItem: string;
     weight: string;
     itemNotes: string;
@@ -256,6 +258,11 @@ export interface Translations {
     notesPlaceholder: string;
     apply: string;
     adjustFailed: string;
+    undoMeltLot: (karat: string, lotId: string) => string;
+    undoMeltTitle: string;
+    undoMeltHint: string;
+    undoConfirm: string;
+    undoFailed: string;
   };
 
   // Inventory › Buybacks. `kinds` labels the filter; `kindPills` labels the
@@ -453,6 +460,7 @@ export interface Translations {
     coins: string;
     ounces: string;
     lots: string;
+    usedPieces: string;
     totalWeight: string;
     auGrams: string;
     grandTotal: string;
@@ -688,6 +696,8 @@ export interface Translations {
     cashier: string;
     phone: string;
     stonesLine: (amount: string) => string;
+    statusBanner: { VOIDED: string; REFUNDED: string; PARTIALLY_REFUNDED: string };
+    refundedQty: (refunded: number, quantity: number) => string;
     total: string;
     lbpEquiv: string;
     thankYou: (store: string) => string;
@@ -1086,6 +1096,7 @@ export interface Translations {
     marginPct: string;
     makingUsd: string;
     qtyOnHand: string;
+    qtyEditHint: string;
     lowStockAlert: string;
     noAlert: string;
     certPlaceholder: string;
@@ -1123,6 +1134,7 @@ export interface Translations {
     usedBadge: string;
     status: { AVAILABLE: string; SOLD: string; MELTED: string; RESERVED: string; INACTIVE: string };
     lowStock: string;
+    meltedNoAdjust: string;
     activate: string;
     deactivate: string;
     deleteFailed: string;
@@ -1148,6 +1160,8 @@ export interface Translations {
     keep: (value: string) => string;
     melting: string;
     confirmMelt: string;
+    meltQuantity: string;
+    meltWeightAll: (n: number) => string;
   };
 
   accounting: {
@@ -1180,6 +1194,7 @@ export interface Translations {
       statementsTitle: string; statementsDesc: string;
       kpisTitle: string; kpisDesc: string;
       periodsTitle: string; periodsDesc: string;
+      openingTitle: string; openingDesc: string;
     };
     coa: {
       eyebrow: string; title: string; description: string; seedBtn: string;
@@ -1194,7 +1209,7 @@ export interface Translations {
       eyebrow: string; title: string; description: string; recentEntries: string;
       colEntryNo: string; colDate: string; colSource: string; colMemo: string; colAccount: string;
       colDebit: string; colCredit: string; colGramsDr: string; colGramsCr: string; colKarat: string;
-      memoPlaceholder: string; empty: string;
+      memoPlaceholder: string; negativeAmount: string; empty: string;
     };
     trialBalance: {
       eyebrow: string; title: string; description: string;
@@ -1208,6 +1223,16 @@ export interface Translations {
       colDebit: string; colCredit: string; colRunning: string;
       colGramsDr: string; colGramsCr: string; colRunningGrams: string; empty: string;
     };
+    opening: {
+      eyebrow: string; title: string; description: string; autoPostOn: string;
+      supplierTitle: string; customerTitle: string; entryTitle: string;
+      cashOwed: string; gramsOwed: (karat: string) => string; amountOwed: string;
+      recordDebt: string; viewSupplier: string; colSupplier: string; colCustomer: string; colInvoiceNo: string;
+      colCash: string; colGrams: string; debtRecorded: string; customer: string;
+      date: string; cashUsd: string; bank: string; pettyCash: string; customersOwe: string; customersOweHint: string; goldRate: string;
+      lbpNote: string; postBtn: string; confirmTitle: string; confirmBody: string;
+      posted: (entryNo: string) => string; openJournal: string;
+    };
     receivables: {
       eyebrow: string; title: string; description: string; newCustomer: string;
       namePlaceholder: string; creditLimitPlaceholder: string; createBtn: string;
@@ -1215,6 +1240,9 @@ export interface Translations {
       receiptRecorded: (receiptNo: string, unapplied: string) => string;
       colCustomer: string; colOpenBalance: string;
       agingCurrent: string; aging3160: string; aging6190: string; aging90: string; empty: string;
+      paidInto: string; cashUsd: string; cashLbp: string; bank: string;
+      invoices: string; colInvoiceNo: string; colPaid: string; noInvoices: string;
+      invoiceStatus: { OPEN: string; PARTIAL: string; PAID: string; VOID: string };
     };
     payables: {
       eyebrow: string; title: string; description: string;
@@ -1231,7 +1259,7 @@ export interface Translations {
     expenses: {
       eyebrow: string; title: string; description: string; recordBill: string;
       vendorPlaceholder: string; amountPlaceholder: string; onCredit: string;
-      paidCash: string; paidBank: string; noVat: string; recordBtn: string; byCategory: string;
+      paidCash: string; paidCashLbp: string; paidBank: string; noVat: string; recordBtn: string; byCategory: string;
       colBill: string; colVendor: string; colDate: string; colTotal: string; colPaid: string;
       colStatus: string; empty: string;
       billRecorded: (billNo: string, status: string, total: string) => string;
@@ -1265,6 +1293,11 @@ export interface Translations {
       colYear: string; colMonth: string; colStatus: string;
       yearEndClose: string; preview: string; closeYear: string; netIncome: string; alreadyClosed: string;
       colAccount: string; colDebit: string; colCredit: string;
+      // Close-readiness lines, written from the check's key (not the server's English detail).
+      readiness: {
+        priorOk: string; priorOpen: string; chainOk: string; chainBroken: string;
+        unreconciled: (n: number) => string; openBills: (n: number) => string; unclosedYears: (n: number) => string;
+      };
     };
     // Strings for the tax, KPI, journal and period screens and the action bar
     // (NEX-64). Appended as one block rather than inside those blocks.
@@ -1415,6 +1448,8 @@ const en: Translations = {
       PRODUCT: "PRODUCT (creates a new product)",
     },
     unitCost: "Unit cost USD",
+    stoneCost: "Stone cost (USD)",
+    stoneCostHint: "Part of the unit cost that is stones; kept apart in the books.",
     removeItem: "Remove item",
     weight: "weight g",
     itemNotes: "notes",
@@ -1547,6 +1582,11 @@ const en: Translations = {
     notesPlaceholder: "What happened?",
     apply: "Apply",
     adjustFailed: "Adjustment failed",
+    undoMeltLot: (karat, lotId) => `Undo melt: ${karat} lot ${lotId}`,
+    undoMeltTitle: "Undo melt",
+    undoMeltHint: "Puts the melted pieces back, empties the new lot and reverses its books entry. Allowed only while none of the new lot has been used.",
+    undoConfirm: "Undo melt",
+    undoFailed: "Could not undo the melt",
   },
 
   buybacks: {
@@ -1735,6 +1775,7 @@ const en: Translations = {
     coins: "Coins",
     ounces: "Ounces",
     lots: "Lots",
+    usedPieces: "Used pieces",
     totalWeight: "Total weight (g)",
     auGrams: "Au (g)",
     grandTotal: "Total",
@@ -1967,6 +2008,8 @@ const en: Translations = {
     cashier: "CASHIER",
     phone: "PHONE",
     stonesLine: (amount) => `Stones: ${amount}`,
+    statusBanner: { VOIDED: "VOIDED", REFUNDED: "REFUNDED", PARTIALLY_REFUNDED: "PARTLY REFUNDED" },
+    refundedQty: (n, m) => `Refunded ${n} of ${m}`,
     total: "TOTAL",
     lbpEquiv: "LBP Equiv.",
     thankYou: (store) => `Thank you — ${store}`,
@@ -2353,6 +2396,7 @@ const en: Translations = {
     marginPct: "Margin %",
     makingUsd: "Making (USD)",
     qtyOnHand: "Quantity on hand",
+    qtyEditHint: "Quantity changes are recorded as stock adjustments.",
     lowStockAlert: "Low-stock alert at (optional)",
     noAlert: "No alert",
     certPlaceholder: "GIA-123456 (optional)",
@@ -2390,6 +2434,7 @@ const en: Translations = {
     usedBadge: "USED",
     status: { AVAILABLE: "AVAILABLE", SOLD: "SOLD", MELTED: "MELTED", RESERVED: "RESERVED", INACTIVE: "INACTIVE" },
     lowStock: "low",
+    meltedNoAdjust: "Melted products cannot be adjusted",
     activate: "Activate",
     deactivate: "Deactivate",
     deleteFailed: "Delete failed",
@@ -2409,7 +2454,9 @@ const en: Translations = {
     meltFailed: "Melt failed",
     meltHeading: (code) => `Melt ${code}`,
     meltCurrent: (karat, weight) => `Current: ${karat} · ${weight}g.`,
-    meltStatusNote: (status) => `Product status will flip to ${status}; a new lot is created.`,
+    meltStatusNote: (status) => `The item turns ${status} only when the last piece is melted; a new lot is created.`,
+    meltQuantity: "Pieces to melt",
+    meltWeightAll: (n) => `Scale reading for all ${n} pieces`,
     overrideWeight: "Override weight (g)",
     overrideKarat: "Override karat",
     keep: (value) => `(keep ${value})`,
@@ -2473,6 +2520,8 @@ const en: Translations = {
       kpisDesc: "Turnover, margins, days-to-pay/collect.",
       periodsTitle: "Periods",
       periodsDesc: "Open/close months; year-end closing.",
+      openingTitle: "Opening balances",
+      openingDesc: "Launch day: what the shop owes suppliers, what customers owe the shop, and the opening cash and gold.",
     },
     coa: {
       eyebrow: "The master account list",
@@ -2492,9 +2541,9 @@ const en: Translations = {
       description: "Every financial event is recorded as a journal entry — a set of lines where total debits must equal total credits (and gold grams must balance per karat too). Most entries are posted automatically by sales and purchases; you can post a manual one here.",
       recentEntries: "Recent entries",
       colEntryNo: "Entry no", colDate: "Date", colSource: "Source", colMemo: "Memo",
-      colAccount: "Account", colDebit: "Debit (USD)", colCredit: "Credit (USD)",
+      colAccount: "Account", colDebit: "Debit", colCredit: "Credit",
       colGramsDr: "Grams DR", colGramsCr: "Grams CR", colKarat: "Karat",
-      memoPlaceholder: "Memo", empty: "No entries posted yet.",
+      memoPlaceholder: "Memo", negativeAmount: "Amounts can't be negative", empty: "No entries posted yet.",
     },
     trialBalance: {
       eyebrow: "The balance proof",
@@ -2515,6 +2564,28 @@ const en: Translations = {
       colGramsDr: "Grams Dr", colGramsCr: "Grams Cr", colRunningGrams: "Running grams",
       empty: "Pick an account and date range, then run.",
     },
+    opening: {
+      eyebrow: "Launch day",
+      title: "Opening balances",
+      description: "Enter what the shop already owes suppliers, what customers already owe the shop, and the opening cash and gold figures. Each part posts once, so check the numbers before you post.",
+      autoPostOn: "Turn off auto-posting in Settings before entering opening balances; turn it on again after posting.",
+      supplierTitle: "Supplier debts at launch",
+      customerTitle: "Customer debts at launch",
+      entryTitle: "Opening entry",
+      cashOwed: "Cash owed (USD)", gramsOwed: (karat) => `${karat} grams owed`, amountOwed: "Amount owed (USD)",
+      recordDebt: "Record debt", viewSupplier: "View supplier",
+      colSupplier: "Supplier", colCustomer: "Customer", colInvoiceNo: "Invoice no", colCash: "Cash (USD)", colGrams: "Grams owed",
+      debtRecorded: "Recorded", customer: "Customer",
+      date: "Date", cashUsd: "Cash (USD)", bank: "Bank", pettyCash: "Petty cash",
+      customersOwe: "Customers owe (USD)",
+      customersOweHint: "must equal the debts recorded above; Payables/Receivables verify checks it",
+      goldRate: "Gold 24K rate",
+      lbpNote: "LBP cash: after posting, add it on the journal screen as Cash (LBP) against Opening Balance Equity at the day's rate.",
+      postBtn: "Post opening balances",
+      confirmTitle: "Post opening balances?",
+      confirmBody: "This posts once. To redo it, reverse the entry in the journal first.",
+      posted: (entryNo) => `Posted as ${entryNo}`, openJournal: "Open the journal",
+    },
     receivables: {
       eyebrow: "Money owed to you",
       title: "Accounts Receivable",
@@ -2527,6 +2598,9 @@ const en: Translations = {
       colCustomer: "Customer", colOpenBalance: "Open balance",
       agingCurrent: "Current", aging3160: "31–60d", aging6190: "61–90d", aging90: "90d+",
       empty: "No customers with a balance.",
+      paidInto: "Paid into", cashUsd: "Cash (USD)", cashLbp: "Cash (LBP)", bank: "Bank",
+      invoices: "Invoices", colInvoiceNo: "Invoice no", colPaid: "Paid", noInvoices: "No invoices for this customer.",
+      invoiceStatus: { OPEN: "Open", PARTIAL: "Partly paid", PAID: "Paid", VOID: "Void" },
     },
     payables: {
       eyebrow: "What you owe suppliers",
@@ -2554,7 +2628,7 @@ const en: Translations = {
       description: "Day-to-day business costs — rent, salaries, utilities, marketing. Record a bill (paid now in cash/bank, or on credit), optionally with input VAT. The report shows where the money went.",
       recordBill: "Record an expense / bill",
       vendorPlaceholder: "Vendor", amountPlaceholder: "Amount",
-      onCredit: "On credit (Vendor AP)", paidCash: "Paid — Cash", paidBank: "Paid — Bank",
+      onCredit: "On credit (Vendor AP)", paidCash: "Paid — Cash", paidCashLbp: "Paid — Cash (LBP)", paidBank: "Paid — Bank",
       noVat: "No VAT", recordBtn: "Record", byCategory: "Expense by category",
       colBill: "Bill", colVendor: "Vendor", colDate: "Date", colTotal: "Total", colPaid: "Paid",
       colStatus: "Status", empty: "No bills recorded yet.",
@@ -2608,6 +2682,13 @@ const en: Translations = {
       yearEndClose: "Year-End Close", preview: "Preview", closeYear: "Close Year",
       netIncome: "Net income", alreadyClosed: "already closed",
       colAccount: "Account", colDebit: "Debit", colCredit: "Credit",
+      readiness: {
+        priorOk: "All earlier periods are closed", priorOpen: "Earlier periods are still open",
+        chainOk: "Ledger fingerprint chain intact", chainBroken: "Ledger fingerprint chain BROKEN",
+        unreconciled: (n) => `${n} unreconciled bank line(s) this month`,
+        openBills: (n) => `${n} open vendor bill(s) dated this month`,
+        unclosedYears: (n) => `${n} earlier fiscal year(s) not closed`,
+      },
     },
     extra: {
       hintArrow: "↳",

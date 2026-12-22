@@ -85,6 +85,7 @@ export function Receipt({ data }: { data: ReceiptData }) {
   // dictionary knows, print anything else as the server sent it.
   const roleLabel =
     (r.roles as Record<string, string>)[data.party.role] ?? (isAr ? data.party.role : data.party.role.toUpperCase());
+  const banner = data.status && data.status !== "COMPLETED" ? r.statusBanner[data.status] : null;
   const paymentLabel = data.payment_method
     ? (tr.checkout.paymentMethods as Record<string, string>)[data.payment_method] ?? data.payment_method
     : null;
@@ -108,6 +109,10 @@ export function Receipt({ data }: { data: ReceiptData }) {
         {data.store.vat_number ? <div className="text-[9px] text-gray-500">{r.vatNumber} <Ltr>{data.store.vat_number}</Ltr></div> : null}
         <div className="text-[10px] mt-1 font-bold tracking-wider text-gold-dark">{r.titles[data.type]}</div>
       </div>
+
+      {banner ? (
+        <div className="border-2 border-status-refunded text-status-refunded text-center font-bold tracking-widest py-1 mb-3">{banner}</div>
+      ) : null}
 
       <div className="border-t border-dashed border-gray-300 my-3" />
 
@@ -143,6 +148,7 @@ export function Receipt({ data }: { data: ReceiptData }) {
           const stoneValue = toFiniteNumber(line.stone_value);
           const hasStones = stoneValue !== null && stoneValue > 0;
           const stones = hasStones ? r.stonesLine(formatUSD(stoneValue)) : null;
+          const refundedQty = num(line.refunded_qty);
           return (
             <div key={i}>
               <div className="flex justify-between">
@@ -158,6 +164,9 @@ export function Receipt({ data }: { data: ReceiptData }) {
                 {machine && stones ? " · " : null}
                 {stones}
               </div>
+              {refundedQty > 0 ? (
+                <div className="text-status-refunded text-[9px]">{r.refundedQty(refundedQty, num(line.quantity))}</div>
+              ) : null}
             </div>
           );
         })}

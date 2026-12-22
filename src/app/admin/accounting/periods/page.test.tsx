@@ -1,24 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import PeriodsPage from "@/app/admin/accounting/periods/page";
 import { LanguageProvider } from "@/context/LanguageContext";
 import ar from "@/i18n/ar";
 
 const lib = vi.hoisted(() => ({
   listPeriods: vi.fn(),
+  readiness: vi.fn(),
+  closePeriod: vi.fn(() => Promise.resolve({})),
   openPeriod: vi.fn(() => Promise.resolve({})),
   yearPreview: vi.fn(),
   closeYear: vi.fn(),
 }));
 vi.mock("@/lib/accounting", () => ({
-  accounting: { listPeriods: lib.listPeriods, openPeriod: lib.openPeriod, closePeriod: vi.fn(), reopenPeriod: vi.fn() },
-  periodClose: { readiness: vi.fn(), yearPreview: lib.yearPreview, closeYear: lib.closeYear },
+  accounting: { listPeriods: lib.listPeriods, openPeriod: lib.openPeriod, closePeriod: lib.closePeriod, reopenPeriod: vi.fn() },
+  periodClose: { readiness: lib.readiness, yearPreview: lib.yearPreview, closeYear: lib.closeYear },
 }));
 
 const periods = [
   { id: "p9", year: 2026, period_no: 9, status: "OPEN", closed_at: null },
   { id: "p1", year: 2026, period_no: 1, status: "CLOSED", closed_at: "2026-02-01T00:00:00Z" },
 ];
+
+function signInAs(role: "ADMIN" | "ACCOUNTANT") {
+  sessionStorage.setItem("mz_user", JSON.stringify({ id: "u1", username: "u", role }));
+}
 
 async function renderPage(lang: "en" | "ar") {
   const view = render(<LanguageProvider initialLang={lang}><PeriodsPage /></LanguageProvider>);
@@ -28,6 +34,7 @@ async function renderPage(lang: "en" | "ar") {
 
 describe("accounting periods i18n and labels (NEX-64)", () => {
   beforeEach(() => {
+    signInAs("ADMIN");
     lib.listPeriods.mockResolvedValue({ items: periods });
     lib.openPeriod.mockClear();
   });
@@ -94,5 +101,107 @@ describe("accounting periods — a net loss keeps its sign in front", () => {
     const figure = await screen.findByText("-3420.50", { selector: "bdi" });
     expect(figure).toHaveAttribute("dir", "ltr");
     expect(figure.closest("div")).toHaveTextContent(`${ar.accounting.periods.netIncome}: -3420.50`);
+  });
+});
+
+const readiness = (over: object = {}) => ({
+  year: 2026, period_no: 9, can_close: true,
+  hard: [
+    { key: "prior_periods_closed", ok: true, detail: "all earlier periods closed" },
+    { key: "chain_intact", ok: true, detail: "ledger hash chain intact" },
+  ],
+  soft: [
+    { key: "unreconciled_bank_lines", count: 3, detail: "3 unreconciled bank statement line(s) this month" },
+    { key: "open_vendor_bills", count: 0, detail: "0 open vendor bill(s) dated this month" },
+    { key: "unclosed_earlier_years", count: 0, detail: "0 earlier fiscal year(s) with P&L not closed" },
+  ],
+  ...over,
+});
+
+describe("accounting periods — readiness, admin-only buttons", () => {
+  beforeEach(() => {
+    signInAs("ADMIN");
+    lib.listPeriods.mockResolvedValue({ items: periods });
+    lib.readiness.mockReset();
+    lib.closePeriod.mockClear();
+  });
+
+  it("in Arabic the readiness lines read from their key: كل الفترات السابقة مغلقة", async () => {
+    lib.readiness.mockResolvedValue(readiness());
+    await renderPage("ar");
+    fireEvent.click(screen.getByRole("button", { name: ar.accounting.periods.checkClose }));
+    expect(await screen.findByText(/كل الفترات السابقة مغلقة/)).toBeInTheDocument();
+    expect(screen.getByText(/سلسلة بصمات الدفتر سليمة/)).toBeInTheDocument();
+    expect(screen.getByText(/3 سطر كشف بنكي غير مطابق هذا الشهر/)).toBeInTheDocument();
+    expect(screen.getByText(/0 فاتورة مورّد مفتوحة بتاريخ هذا الشهر/)).toBeInTheDocument();
+    expect(screen.queryByText(/ledger hash chain/)).toBeNull();
+  });
+
+  it("Arabic: توجد فترات سابقة ما زالت مفتوحة: 2026-10", async () => {
+    lib.readiness.mockResolvedValue(readiness({
+      can_close: false,
+      hard: [
+        { key: "prior_periods_closed", ok: false, detail: "earlier period(s) still open: 2026-10" },
+        { key: "chain_intact", ok: false, detail: "ledger hash chain BROKEN" },
+      ],
+      soft: [{ key: "unclosed_earlier_years", count: 2, detail: "2 earlier fiscal year(s) with P&L not closed: 2024, 2025" }],
+    }));
+    await renderPage("ar");
+    fireEvent.click(screen.getByRole("button", { name: ar.accounting.periods.checkClose }));
+    expect(await screen.findByText(/توجد فترات سابقة ما زالت مفتوحة: 2026-10/)).toBeInTheDocument();
+    expect(screen.getByText(/سلسلة بصمات الدفتر مكسورة/)).toBeInTheDocument();
+    expect(screen.getByText(/2 سنة مالية سابقة غير مقفلة: 2024, 2025/)).toBeInTheDocument();
+  });
+
+  it("reads the English texts and falls back to detail for an unknown key", async () => {
+    lib.readiness.mockResolvedValue(readiness({
+      soft: [{ key: "something_new", count: 1, detail: "1 new thing" }],
+    }));
+    await renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: "Check & Close" }));
+    expect(await screen.findByText(/All earlier periods are closed/)).toBeInTheDocument();
+    expect(screen.getByText(/Ledger fingerprint chain intact/)).toBeInTheDocument();
+    expect(screen.getByText(/1 new thing/)).toBeInTheDocument();
+  });
+
+  it("after closing a month the next month's readiness is cleared", async () => {
+    lib.listPeriods.mockResolvedValue({ items: [
+      { id: "p9", year: 2026, period_no: 9, status: "OPEN", closed_at: null },
+      { id: "p10", year: 2026, period_no: 10, status: "OPEN", closed_at: null },
+    ] });
+    lib.readiness.mockResolvedValue(readiness());
+    await renderPage("en");
+    const checks = screen.getAllByRole("button", { name: "Check & Close" });
+    fireEvent.click(checks[0]);
+    fireEvent.click(checks[1]);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Close period" })).toHaveLength(2));
+    fireEvent.click(screen.getAllByRole("button", { name: "Close period" })[0]);
+    await waitFor(() => expect(lib.closePeriod).toHaveBeenCalledWith("p9"));
+    await waitFor(() => expect(screen.queryAllByRole("button", { name: "Close period" })).toHaveLength(0));
+  });
+
+  it("an accountant sees Check and Preview but no Open period, Close, Reopen or Close year; an admin sees all", async () => {
+    lib.readiness.mockResolvedValue(readiness());
+    lib.yearPreview.mockResolvedValue({ net_income: "1.00", already_closed: false, lines: [] });
+    signInAs("ACCOUNTANT");
+    const view = await renderPage("en");
+    expect(screen.getByRole("button", { name: "Check & Close" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check & Close" }));
+    await screen.findByText(/All earlier periods are closed/);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await screen.findByText(/Net income/);
+    for (const name of ["Open period", "Close period", "Blocked", "Reopen", "Close Year 2026"]) {
+      expect(screen.queryByRole("button", { name }), name).toBeNull();
+    }
+    view.unmount();
+    signInAs("ADMIN");
+    await renderPage("en");
+    expect(screen.getByRole("button", { name: "Open period" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reopen" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check & Close" }));
+    expect(await screen.findByRole("button", { name: "Close period" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(await screen.findByRole("button", { name: "Close Year 2026" })).toBeInTheDocument();
   });
 });

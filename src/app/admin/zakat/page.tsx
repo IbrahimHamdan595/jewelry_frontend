@@ -234,6 +234,7 @@ export default function ZakatPage() {
                 <th className="text-end font-normal px-3 py-2">{z.coins}</th>
                 <th className="text-end font-normal px-3 py-2">{z.ounces}</th>
                 <th className="text-end font-normal px-3 py-2">{z.lots}</th>
+                <th className="text-end font-normal px-3 py-2">{z.usedPieces}</th>
                 <th className="text-end font-normal px-3 py-2">{z.totalWeight}</th>
                 <th className="text-end font-normal px-5 py-2">{z.auGrams}</th>
               </tr>
@@ -246,6 +247,7 @@ export default function ZakatPage() {
                   <td className="px-3 py-2.5 text-end text-gray-700">{grams(b.grams_by_source.coins)}</td>
                   <td className="px-3 py-2.5 text-end text-gray-700">{grams(b.grams_by_source.ounces)}</td>
                   <td className="px-3 py-2.5 text-end text-gray-700">{grams(b.grams_by_source.lots)}</td>
+                  <td className="px-3 py-2.5 text-end text-gray-700">{b.grams_by_source.used === undefined ? "—" : grams(b.grams_by_source.used)}</td>
                   <td className="px-3 py-2.5 text-end text-gray-800 font-medium">{grams(b.total_weight_grams)}</td>
                   <td className="px-5 py-2.5 text-end text-gold font-semibold">{grams(b.au_grams)}</td>
                 </tr>
@@ -254,7 +256,7 @@ export default function ZakatPage() {
             <tfoot>
               <tr className="border-t border-gray-200 text-sm font-semibold">
                 <td className="px-5 py-3 text-gray-800">{z.grandTotal}</td>
-                <td colSpan={5} aria-hidden="true" />
+                <td colSpan={6} aria-hidden="true" />
                 <td className="px-5 py-3 text-end text-gold">{grams(summary.holdings.total_au_grams)}</td>
               </tr>
             </tfoot>

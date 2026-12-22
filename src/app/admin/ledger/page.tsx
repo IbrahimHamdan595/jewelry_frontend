@@ -18,7 +18,7 @@ import type {
 // Useful filter presets — admin can also free-type
 const EVENT_PRESETS = [
   "LOT_CREATED", "LOT_CONSUMED", "LOT_DEPLETED",
-  "MANUAL_ADJUSTMENT", "PRODUCT_STATUS_CHANGED",
+  "MANUAL_ADJUSTMENT", "PRODUCT_STATUS_CHANGED", "PRODUCT_STOCK_ADJUSTED",
   "COIN_TYPE_CREATED", "COIN_TYPE_UPDATED", "COIN_STOCK_ADJUSTED",
   "OUNCE_TYPE_CREATED", "OUNCE_TYPE_UPDATED", "OUNCE_STOCK_ADJUSTED",
   "BUYBACK_PURE_GOLD", "BUYBACK_COIN", "BUYBACK_OUNCE", "BUYBACK_USED_PRODUCT",
@@ -26,7 +26,8 @@ const EVENT_PRESETS = [
   "SALE_ON_STALE_RATE_ACK",
   "SUPPLIER_CREATED", "SUPPLIER_UPDATED", "SUPPLIER_PURCHASE",
   "SUPPLIER_PAYMENT_CASH", "SUPPLIER_PAYMENT_GOLD", "SUPPLIER_BALANCE_CHANGED",
-  "MELT", "POLISH",
+  "MELT", "MELT_UNDONE", "POLISH",
+  "STOCK_TAKE_STARTED", "STOCK_TAKE_SUBMITTED", "STOCK_TAKE_LINE_APPROVED", "STOCK_TAKE_LINE_REJECTED", "STOCK_TAKE_CLOSED",
 ];
 
 // A database table name: a machine identifier, shown as-is in both languages.
@@ -35,6 +36,7 @@ const BALANCES_TABLE = "supplier_balances";
 const REF_TYPES = [
   "gold_lot", "coin_type", "ounce_type", "walkin_buyback", "order",
   "category", "product", "supplier", "supplier_purchase", "supplier_payment", "supplier_balance",
+  "stock_take", "stock_take_line",
 ];
 
 export default function LedgerPage() {

@@ -53,6 +53,35 @@ describe("bank — a posted transfer is confirmed in the UI language (NEX-64)", 
   });
 });
 
+describe("bank — the received amount does not outlive its transfer", () => {
+  it("a second transfer after a cross-currency one sends no dest_amount", async () => {
+    lib.transfer.mockResolvedValue({ entry_no: "JE-2026-000042" });
+    renderWithSwitch(<BankPage />, "en");
+    await screen.findByText("Bank Audi");
+    fireEvent.change(screen.getByPlaceholderText(en.accounting.bank.destAmountPlaceholder), { target: { value: "9000000" } });
+    await transfer(en);
+    await screen.findByText("Posted JE-2026-000042");
+    expect(lib.transfer).toHaveBeenLastCalledWith(expect.objectContaining({ dest_amount: "9000000" }));
+    expect(screen.getByPlaceholderText(en.accounting.bank.destAmountPlaceholder)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: en.accounting.bank.transfer }));
+    await waitFor(() => expect(lib.transfer).toHaveBeenCalledTimes(2));
+    expect(lib.transfer).toHaveBeenLastCalledWith(expect.objectContaining({ dest_amount: undefined }));
+  });
+});
+
+describe("bank — each balance is in its account's own currency", () => {
+  it("an LBP account shows lira, not dollars; the USD base column stays USD", async () => {
+    lib.cashPosition.mockResolvedValue({
+      accounts: [{ id: "b3", name: "Bank LBP", account_type: "BANK", currency: "LBP", balance_money: "8950000.00", balance_base: "100.00", last_reconciled_at: null }],
+    });
+    renderWithSwitch(<BankPage />, "en");
+    await screen.findByText("Bank LBP");
+    expect(screen.getByText("ل.ل 8,950,000")).toBeInTheDocument();
+    expect(screen.getByText("$100.00")).toBeInTheDocument();
+    expect(screen.queryByText("$8,950,000.00")).toBeNull();
+  });
+});
+
 describe("bank — failures are said, in the UI language (NEX-64)", () => {
   it("'Adopt seeded accounts' failing is no longer silent", async () => {
     lib.adoptSeeded.mockRejectedValue(new TypeError("Failed to fetch"));

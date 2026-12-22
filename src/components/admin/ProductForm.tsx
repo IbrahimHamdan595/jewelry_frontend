@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { ImagePlus, Star, Trash2, Loader2 } from "lucide-react";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { apiFetcher, uploadFile, errorMessage } from "@/lib/api-client";
-import { calculatePrice, formatUSD, KARAT_LABEL, toFiniteNumber } from "@/lib/utils";
+import { calculatePrice, formatUSD, karatMarkups, KARAT_LABEL, toFiniteNumber } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
 import type { Category, Product, Settings } from "@/types/api";
 
@@ -38,7 +38,8 @@ interface FormValues {
 
 interface Props {
   initial?: Product;
-  onSave: (data: FormValues & { photos: Photo[] }) => Promise<void>;
+  // on_hand_qty is left out when editing: quantity changes are stock adjustments (I2).
+  onSave: (data: Omit<FormValues, "on_hand_qty"> & { on_hand_qty?: number; photos: Photo[] }) => Promise<void>;
 }
 
 /**
@@ -119,11 +120,7 @@ export function ProductForm({ initial, onSave }: Props) {
 
   const watched = useWatch({ control });
 
-  const markupMap: Record<string, number> = {
-    K18: Number(settings?.markup_k18 ?? 0),
-    K21: Number(settings?.markup_k21 ?? 0),
-    K24: Number(settings?.markup_k24 ?? 0),
-  };
+  const markupMap = karatMarkups(settings);
 
   // The rate arrives as a decimal string or a number (NEX-54); read it once.
   // No readable rate means no preview at all, never a price built on zero.
@@ -192,14 +189,15 @@ export function ProductForm({ initial, onSave }: Props) {
       <form
         onSubmit={handleSubmit((data) => {
           const hasStones = data.has_stones;
+          const { on_hand_qty, ...rest } = data;
           return onSave({
-            ...data,
+            ...rest,
             // Empty min-stock field arrives as NaN — normalize to null (no alert).
             min_stock_qty:
               data.min_stock_qty == null || Number.isNaN(data.min_stock_qty)
                 ? null
                 : Number(data.min_stock_qty),
-            on_hand_qty: Number.isNaN(data.on_hand_qty) ? 0 : Number(data.on_hand_qty),
+            ...(initial ? {} : { on_hand_qty: Number.isNaN(on_hand_qty) ? 0 : Number(on_hand_qty) }),
             // Stone fields: send typed values when has_stones is true, null when false.
             stone_value_usd: hasStones ? (Number(data.stone_value_usd) || 0) : (null as any),
             stone_cost_usd: hasStones ? (Number(data.stone_cost_usd) || 0) : (null as any),
@@ -289,10 +287,18 @@ export function ProductForm({ initial, onSave }: Props) {
 
         {/* Stock (Phase 3 — products are stocked-by-quantity) */}
         <div className="grid grid-cols-2 gap-4">
-          <label className="block">
-            <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.qtyOnHand}</span>
-            <input type="number" step="1" min="0" {...register("on_hand_qty", { valueAsNumber: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />
-          </label>
+          {initial ? (
+            <div className="block">
+              <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.qtyOnHand}</span>
+              <div className="text-sm py-2.5">{initial.on_hand_qty}</div>
+              <span className="block text-xs text-gray-400">{p.qtyEditHint}</span>
+            </div>
+          ) : (
+            <label className="block">
+              <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.qtyOnHand}</span>
+              <input type="number" step="1" min="0" {...register("on_hand_qty", { valueAsNumber: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />
+            </label>
+          )}
           <label className="block">
             <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.lowStockAlert}</span>
             <input type="number" step="1" min="0" placeholder={p.noAlert} {...register("min_stock_qty", { valueAsNumber: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />

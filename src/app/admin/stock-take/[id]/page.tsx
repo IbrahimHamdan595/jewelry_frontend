@@ -466,6 +466,7 @@ function CountTable({
 function SubmittedView({ take, onChange }: { take: StockTake; onChange: () => void }) {
   const { t } = useLang();
   const s = t.stockTake;
+  const unitName = useUnitName();
   // Group lines by resolution status; PENDING surfaces at the top.
   const pending = take.lines.filter((l) => l.resolution === "PENDING");
   const resolved = take.lines.filter((l) => l.resolution !== "PENDING");
@@ -480,7 +481,7 @@ function SubmittedView({ take, onChange }: { take: StockTake; onChange: () => vo
     const expected = line.expected_qty_at_submit ?? 0;
     const ok = window.confirm(
       s.approveConfirm(
-        varianceSentence(s, nameForLine(s, line), counted, expected),
+        varianceSentence(s, nameForLine(s, line, unitName(line)), counted, expected),
         approvalEffect(s, counted, expected),
       ),
     );
@@ -582,6 +583,7 @@ function SubmittedView({ take, onChange }: { take: StockTake; onChange: () => vo
 // CLOSED — read-only, rejected lines loud
 
 function ClosedView({ take }: { take: StockTake }) {
+  const unitName = useUnitName();
   const { t } = useLang();
   const s = t.stockTake;
   const rejected = take.lines.filter((l) => l.resolution === "REJECTED");
@@ -626,7 +628,7 @@ function ClosedView({ take }: { take: StockTake }) {
                     <tr key={l.id}>
                       <td className="px-4 py-2 text-xs">
                         <KindBadge ref_type={l.ref_type} />
-                        <span className="ms-1.5 font-mono">{l.ref_id.slice(0, 8)}…</span>
+                        <span className="ms-1.5">{unitName(l)}</span>
                       </td>
                       <td className="px-4 py-2 text-end text-gray-800">{l.expected_qty_at_submit}</td>
                       <td className="px-4 py-2 text-end text-gray-800">{l.counted_qty}</td>
@@ -684,6 +686,7 @@ function VarianceTable({
 }) {
   const { t } = useLang();
   const s = t.stockTake;
+  const unitName = useUnitName();
   return (
     <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
       <div className="px-5 py-3 border-b border-gray-100 text-sm font-semibold text-gray-800">
@@ -709,7 +712,7 @@ function VarianceTable({
                 <tr key={l.id} className={v.tone === "shortage" ? "bg-red-50/30" : ""}>
                   <td className="px-4 py-2 text-xs">
                     <KindBadge ref_type={l.ref_type} />
-                    <span className="ms-1.5 font-mono">{l.ref_id.slice(0, 8)}…</span>
+                    <span className="ms-1.5">{unitName(l)}</span>
                   </td>
                   <td className="px-4 py-2 text-end text-gray-800 tabular-nums">{expected}</td>
                   <td className="px-4 py-2 text-end text-gray-800 tabular-nums">{l.counted_qty}</td>
@@ -795,8 +798,19 @@ function KindBadge({ ref_type }: { ref_type: StockTakeRefType }) {
   );
 }
 
-function nameForLine(s: StockTakeStrings, l: StockTakeLine): string {
-  return `${l.ref_type === "COIN_STOCK" ? s.kindCoin : s.kindOunce} ${l.ref_id.slice(0, 8)}…`;
+function nameForLine(s: StockTakeStrings, l: StockTakeLine, unitName: string): string {
+  return `${l.ref_type === "COIN_STOCK" ? s.kindCoin : s.kindOunce} ${unitName}`;
+}
+
+// A line's coin or bar by name. The list is not filtered by is_active, so a type retired since the
+// count is still named; the short id is the last fallback. SWR shares the two requests across callers.
+// shortcut: first 200 of each list only (as the counting screen), when a shop has more types page it.
+function useUnitName(): (l: StockTakeLine) => string {
+  const { data: coins } = useSWR<UnitTypeListResponse>("/coins?page_size=200", apiFetcher);
+  const { data: ounces } = useSWR<UnitTypeListResponse>("/ounces?page_size=200", apiFetcher);
+  return (l) =>
+    (l.ref_type === "COIN_STOCK" ? coins : ounces)?.items.find((u) => u.id === l.ref_id)?.name_en
+    ?? `${l.ref_id.slice(0, 8)}…`;
 }
 
 function RejectModal({
@@ -812,6 +826,7 @@ function RejectModal({
   const { t } = useLang();
   const s = t.stockTake;
   const expected = line.expected_qty_at_submit ?? 0;
+  const unitName = useUnitName();
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -855,7 +870,7 @@ function RejectModal({
           {s.rejectVariance}
         </div>
         <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-900">
-          <div className="font-medium mb-1">{varianceSentence(s, nameForLine(s, line), line.counted_qty, expected)}</div>
+          <div className="font-medium mb-1">{varianceSentence(s, nameForLine(s, line, unitName(line)), line.counted_qty, expected)}</div>
           <div className="text-amber-800/90">
             {s.rejectEffect(expected, line.counted_qty)}
           </div>

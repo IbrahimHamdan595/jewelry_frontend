@@ -44,6 +44,11 @@ export function calculatePrice(params: {
   };
 }
 
+/** Per-gram markup by karat from settings; K22 has none. */
+export function karatMarkups(s?: { markup_k18?: unknown; markup_k21?: unknown; markup_k24?: unknown } | null): Record<string, number> {
+  return { K18: Number(s?.markup_k18 ?? 0), K21: Number(s?.markup_k21 ?? 0), K24: Number(s?.markup_k24 ?? 0) };
+}
+
 function round(n: number, places = 2) {
   return Math.round(n * 10 ** places) / 10 ** places;
 }

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ar, CustomerT } from "@/lib/accounting";
 import { apiFetcher, downloadFile } from "@/lib/api-client";
 import { ErrorNote, type Failure } from "@/components/accounting/ErrorNote";
-import { firstOfYear, today } from "@/lib/utils";
+import { firstOfYear, formatLBP, formatUSD, today } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
 import { PageHeader } from "@/components/accounting/PageHeader";
 import { SectionCard } from "@/components/accounting/SectionCard";
@@ -18,6 +18,11 @@ import { Ltr } from "@/components/shared/Ltr";
 
 const SELECT = "border border-gray-200 rounded px-3 py-2.5 text-sm bg-white focus:border-gold focus:outline-none";
 
+type InvoiceT = Awaited<ReturnType<typeof ar.listInvoices>>["items"][number];
+
+// An invoice is in its own currency; the amounts are not USD for an LBP one.
+const invoiceMoney = (i: InvoiceT, v: string) => (i.currency === "LBP" ? formatLBP(v) : formatUSD(v));
+
 export default function Receivables() {
   const { t, lang } = useLang();
   const a = t.accounting.receivables;
@@ -26,10 +31,30 @@ export default function Receivables() {
   // AR statement PDF spans the current year to date.
   const stmtUntil = today();
   const stmtFrom = firstOfYear();
-  function statementPdf(cust: CustomerT) {
-    downloadFile(
-      `/accounting/ar/customers/${cust.id}/statement?from=${stmtFrom}&until=${stmtUntil}&format=pdf&lang=${lang}`,
-      `statement-${cust.name}-${stmtUntil}.pdf`);
+  async function statementPdf(cust: CustomerT) {
+    setFailure(null);
+    try {
+      await downloadFile(
+        `/accounting/ar/customers/${cust.id}/statement?from=${stmtFrom}&until=${stmtUntil}&format=pdf&lang=${lang}`,
+        `statement-${cust.name}-${stmtUntil}.pdf`);
+    } catch (e) { setFailure({ err: e, during: "action" }); }
+  }
+
+  // The customer whose invoices are open (one at a time) and their list.
+  const [openCust, setOpenCust] = useState<CustomerT | null>(null);
+  const [invoices, setInvoices] = useState<InvoiceT[]>([]);
+  async function toggleInvoices(cust: CustomerT) {
+    setFailure(null);
+    if (openCust?.id === cust.id) { setOpenCust(null); return; }
+    try {
+      setInvoices((await ar.listInvoices(cust.id)).items);
+      setOpenCust(cust);
+    } catch (e) { setFailure({ err: e, during: "load" }); }
+  }
+  async function invoicePdf(inv: InvoiceT) {
+    setFailure(null);
+    try { await downloadFile(`/accounting/ar/invoices/${inv.id}/pdf?lang=${lang}`, `invoice-${inv.invoice_no}.pdf`); }
+    catch (e) { setFailure({ err: e, during: "action" }); }
   }
 
   const [customers, setCustomers] = useState<CustomerT[]>([]);
@@ -44,6 +69,9 @@ export default function Receivables() {
   // being settled. fx_rate (LBP per USD) is the settlement-day rate; realized FX
   // is booked when it differs from the invoice's captured rate.
   const [rcCcy, setRcCcy] = useState("USD");
+  // Which till the money went into. It follows the receipt's currency (the server refuses a CASH receipt in LBP),
+  // but the cashier may pick Bank.
+  const [rcInto, setRcInto] = useState("CASH");
   const [rcRate, setRcRate] = useState("1");
   const [lbpRate, setLbpRate] = useState("1");
   // The last receipt as the server answered; worded when it is shown.
@@ -67,6 +95,7 @@ export default function Receivables() {
 
   function setRcCurrency(currency: string) {
     setRcCcy(currency);
+    setRcInto(currency === "USD" ? "CASH" : "CASH_LBP");
     setRcRate(currency === "USD" ? "1" : lbpRate);
   }
 
@@ -79,7 +108,7 @@ export default function Receivables() {
     setFailure(null); setRecorded(null);
     try {
       const r = await ar.createReceipt({
-        customer_id: rcCust, receipt_date: today(), amount: rcAmt, payment_system_key: "CASH",
+        customer_id: rcCust, receipt_date: today(), amount: rcAmt, payment_system_key: rcInto,
         currency: rcCcy, fx_rate: rcCcy === "USD" ? "1" : (rcRate || "1"),
       });
       setRecorded(r); setRcAmt(""); await load();
@@ -136,6 +165,11 @@ export default function Receivables() {
           <option value="USD">USD</option>
           <option value="LBP">LBP</option>
         </select>
+        <select value={rcInto} onChange={(e) => setRcInto(e.target.value)} aria-label={a.paidInto} className={SELECT}>
+          <option value="CASH">{a.cashUsd}</option>
+          <option value="CASH_LBP">{a.cashLbp}</option>
+          <option value="BANK">{a.bank}</option>
+        </select>
         <Input placeholder={c.fxRate} value={rcRate} onChange={(e) => setRcRate(e.target.value)}
                disabled={rcCcy === "USD"} className="w-28 text-end disabled:bg-gray-50 disabled:text-gray-400" />
         <Input placeholder={a.amountPlaceholder} value={rcAmt} onChange={(e) => setRcAmt(e.target.value)} className="w-32 text-end" />
@@ -152,6 +186,9 @@ export default function Receivables() {
             { key: "statement", label: c.statement, align: "end", render: (r: CustomerT) => (
               <button onClick={() => statementPdf(r)} className="text-gold hover:underline text-xs">{c.pdf}</button>
             ) },
+            { key: "invoices", label: a.invoices, align: "end", render: (r: CustomerT) => (
+              <button onClick={() => toggleInvoices(r)} aria-expanded={openCust?.id === r.id} className="text-gold hover:underline text-xs">{a.invoices}</button>
+            ) },
           ]}
           rows={customers}
           rowKey={(r) => r.id}
@@ -159,6 +196,26 @@ export default function Receivables() {
           loading={loading}
         />
       </SectionCard>
+
+      {openCust && (
+        <SectionCard title={`${a.invoices} · ${openCust.name}`} flush>
+          <DataTable
+            columns={[
+              { key: "invoice_no", label: a.colInvoiceNo, render: (i: InvoiceT) => <Ltr>{i.invoice_no}</Ltr> },
+              { key: "invoice_date", label: c.date, render: (i: InvoiceT) => <Ltr>{i.invoice_date}</Ltr> },
+              { key: "total", label: c.total, align: "end", render: (i: InvoiceT) => <Ltr className="tabular-nums">{invoiceMoney(i, i.total)}</Ltr> },
+              { key: "amount_paid", label: a.colPaid, align: "end", render: (i: InvoiceT) => <Ltr className="tabular-nums">{invoiceMoney(i, i.amount_paid)}</Ltr> },
+              { key: "status", label: t.common.status, render: (i: InvoiceT) => a.invoiceStatus[i.status as keyof typeof a.invoiceStatus] ?? i.status },
+              { key: "pdf", label: c.pdf, align: "end", render: (i: InvoiceT) => (
+                <button onClick={() => invoicePdf(i)} className="text-gold hover:underline text-xs">{c.pdf}</button>
+              ) },
+            ]}
+            rows={invoices}
+            rowKey={(i) => i.id}
+            empty={a.noInvoices}
+          />
+        </SectionCard>
+      )}
 
       <SectionCard title={a.newCustomer}>
         <div className="flex flex-wrap gap-2 items-center">

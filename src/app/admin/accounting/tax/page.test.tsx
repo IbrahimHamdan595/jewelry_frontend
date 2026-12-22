@@ -4,7 +4,7 @@ import TaxPage from "@/app/admin/accounting/tax/page";
 import { LanguageProvider } from "@/context/LanguageContext";
 import en from "@/i18n/en";
 import ar from "@/i18n/ar";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, downloadFile } from "@/lib/api-client";
 import { renderWithSwitch } from "@/test/language-shell";
 
 const lib = vi.hoisted(() => ({ listCodes: vi.fn(), vatReturn: vi.fn(), seedCodes: vi.fn() }));
@@ -84,5 +84,17 @@ describe("tax — seeding and the language of a failure (NEX-64)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(ar.errors.loadFailed);
     switchLanguage();
     expect(screen.getByRole("alert")).toHaveTextContent(en.errors.loadFailed);
+  });
+});
+
+describe("tax page — a refused Excel download", () => {
+  it("a refused Excel download shows the server's error", async () => {
+    lib.listCodes.mockResolvedValue({ items: [] });
+    lib.vatReturn.mockReset().mockResolvedValue(vatReturn);
+    vi.mocked(downloadFile).mockRejectedValueOnce(new ApiError(403, "Not allowed to export"));
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: en.accounting.tax.runBtn }));
+    fireEvent.click(await screen.findByRole("button", { name: en.accounting.common.downloadExcel }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not allowed to export");
   });
 });

@@ -113,7 +113,18 @@ describe("inventory ledger labels and i18n (NEX-64)", () => {
     expect(label.textContent).toBe(en.inventoryLedger.eventType);
     const presets = Array.from(container.querySelectorAll("#event-presets option")).map((o) => o.getAttribute("value"));
     expect(presets).toContain("SUPPLIER_PAYMENT_CASH");
-    expect(presets).toHaveLength(28);
+    expect(presets).toContain("PRODUCT_STOCK_ADJUSTED");
+    expect(presets).toContain("MELT_UNDONE");
+    expect(presets).toHaveLength(35);
+  });
+
+  it("the event filter offers the five stock-take events; the ref filter offers stock_take and stock_take_line", () => {
+    const { container } = renderPage("en");
+    const presets = Array.from(container.querySelectorAll("#event-presets option")).map((o) => o.getAttribute("value"));
+    for (const e of ["STARTED", "SUBMITTED", "LINE_APPROVED", "LINE_REJECTED", "CLOSED"]) expect(presets).toContain(`STOCK_TAKE_${e}`);
+    const refs = within(screen.getByLabelText(en.inventoryLedger.refType)).getAllByRole("option").map((o) => o.getAttribute("value"));
+    expect(refs).toContain("stock_take");
+    expect(refs).toContain("stock_take_line");
   });
 
   it("still filters by the raw event code typed into the labelled field", () => {

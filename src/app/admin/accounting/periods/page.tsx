@@ -11,9 +11,27 @@ import { TableSkeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api-client";
+import { getStoredUser } from "@/lib/auth";
 import { Ltr } from "@/components/shared/Ltr";
+import type { Translations } from "@/i18n/en";
 
 const SELECT = "border border-gray-200 rounded px-3 py-2.5 text-sm bg-white focus:border-gold focus:outline-none";
+
+type ReadinessTexts = Translations["accounting"]["periods"]["readiness"];
+
+// The server's detail is English; the text comes from the key. Period labels and years after the
+// first ": " read the same in either language, so they are kept. Unknown keys show the detail.
+function readinessText(key: string, ok: boolean, n: number, detail: string, r: ReadinessTexts): string {
+  const tail = detail.includes(": ") ? detail.slice(detail.indexOf(": ")) : "";
+  switch (key) {
+    case "prior_periods_closed": return ok ? r.priorOk : r.priorOpen + tail;
+    case "chain_intact": return ok ? r.chainOk : r.chainBroken;
+    case "unreconciled_bank_lines": return r.unreconciled(n);
+    case "open_vendor_bills": return r.openBills(n);
+    case "unclosed_earlier_years": return r.unclosedYears(n) + tail;
+    default: return detail;
+  }
+}
 
 export default function PeriodsPage() {
   const { t } = useLang();
@@ -26,6 +44,9 @@ export default function PeriodsPage() {
   const [year, setYear] = useState(2026);
   const [month, setMonth] = useState(6);
   const [error, setError] = useState<string | null>(null);
+  // Open, close, reopen and close-year are admin-only routes; check and preview are open to accountants.
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => { setIsAdmin(getStoredUser()?.role === "ADMIN"); }, []);
 
   // Per-period close readiness (keyed by period id)
   const [checking, setChecking] = useState<Record<string, ReadinessT>>({});
@@ -58,13 +79,13 @@ export default function PeriodsPage() {
     setError(null);
     try {
       await accounting.closePeriod(p.id);
-      setChecking((c) => { const n = { ...c }; delete n[p.id]; return n; });
+      setChecking({}); // closing one month changes the next month's readiness
       await load();
     } catch (e) { setError(errorMessage(e, t.errors.actionFailed)); }
   }
   async function reopen(p: Period) {
     setError(null);
-    try { await accounting.reopenPeriod(p.id); await load(); }
+    try { await accounting.reopenPeriod(p.id); setChecking({}); await load(); }
     catch (e) { setError(errorMessage(e, t.errors.actionFailed)); }
   }
 
@@ -98,7 +119,7 @@ export default function PeriodsPage() {
         <select value={month} onChange={(e) => setMonth(Number(e.target.value))} aria-label={a.month} className={SELECT}>
           {x.months.map((m, i) => <option key={i + 1} value={i + 1}>{m}</option>)}
         </select>
-        <Button onClick={open}>{a.openPeriod}</Button>
+        {isAdmin && <Button onClick={open}>{a.openPeriod}</Button>}
       </ActionBar>
 
       <SectionCard title={a.title} flush>
@@ -124,7 +145,7 @@ export default function PeriodsPage() {
                       <td className="px-4 py-3 text-end">
                         {p.status === "OPEN"
                           ? <Button variant="ghost" size="sm" onClick={() => check(p)}>{a.checkClose}</Button>
-                          : <Button variant="ghost" size="sm" onClick={() => reopen(p)}>{a.reopen}</Button>}
+                          : isAdmin && <Button variant="ghost" size="sm" onClick={() => reopen(p)}>{a.reopen}</Button>}
                       </td>
                     </tr>
                     {r && p.status === "OPEN" && (
@@ -133,17 +154,19 @@ export default function PeriodsPage() {
                           <div className="space-y-1">
                             {r.hard.map((h) => (
                               <div key={h.key} className={h.ok ? "text-green-700" : "text-red-700"}>
-                                {h.ok ? "✓" : "✗"} {h.detail}
+                                {h.ok ? "✓" : "✗"} {readinessText(h.key, h.ok, 0, h.detail, a.readiness)}
                               </div>
                             ))}
                             {r.soft.map((s) => (
                               <div key={s.key} className={s.count > 0 ? "text-amber-700" : "text-gray-400"}>
-                                {s.count > 0 ? "⚠" : "·"} {s.detail}
+                                {s.count > 0 ? "⚠" : "·"} {readinessText(s.key, true, s.count, s.detail, a.readiness)}
                               </div>
                             ))}
-                            <Button onClick={() => close(p)} disabled={!r.can_close} size="sm" className="mt-1">
-                              {r.can_close ? a.closePeriod : a.blocked}
-                            </Button>
+                            {isAdmin && (
+                              <Button onClick={() => close(p)} disabled={!r.can_close} size="sm" className="mt-1">
+                                {r.can_close ? a.closePeriod : a.blocked}
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -184,9 +207,11 @@ export default function PeriodsPage() {
               rowKey={(l) => l.code + l.name}
               empty={c.noData}
             />
-            <Button onClick={doCloseYear} disabled={preview.already_closed}>
-              {a.closeYear} {yr}
-            </Button>
+            {isAdmin && (
+              <Button onClick={doCloseYear} disabled={preview.already_closed}>
+                {a.closeYear} {yr}
+              </Button>
+            )}
           </div>
         )}
         {yearMsg && <div className="mt-3 text-sm text-green-700">{yearMsg}</div>}
