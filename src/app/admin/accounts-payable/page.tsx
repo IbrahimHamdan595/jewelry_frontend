@@ -5,7 +5,7 @@ import { Banknote, Coins, Users } from "lucide-react";
 import { apiFetcher } from "@/lib/api-client";
 import { ErrorState } from "@/components/ui/error-state";
 import { CardSkeleton, TableSkeleton } from "@/components/ui/skeleton";
-import { formatUSD } from "@/lib/utils";
+import { formatGrams, formatUSD } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
 import { Ltr } from "@/components/shared/Ltr";
 import type { AccountsPayable } from "@/types/api";
@@ -70,7 +70,7 @@ export default function AccountsPayablePage() {
                     {/* A number and its unit read left-to-right in both
                         languages: isolated, so the gap stays between them. */}
                     <Ltr>
-                      {Number(g).toFixed(3)}
+                      {formatGrams(g)}
                       <span className="text-xs text-gray-400 ms-1">g</span>
                     </Ltr>
                   </span>
@@ -137,7 +137,7 @@ export default function AccountsPayablePage() {
                         gold.map((b) => (
                           <div key={b.karat ?? "k"}>
                             <span className="text-gray-500 me-2">{b.karat}</span>
-                            <span className="text-gray-800 font-semibold">{Number(b.balance).toFixed(3)}g</span>
+                            <span className="text-gray-800 font-semibold">{formatGrams(b.balance)}g</span>
                           </div>
                         ))
                       )}

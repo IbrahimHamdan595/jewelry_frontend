@@ -6,16 +6,16 @@ import { canAccess } from "@/lib/access";
 import { renderWithSwitch } from "@/test/language-shell";
 import en from "@/i18n/en";
 
-const lib = vi.hoisted(() => ({ opening: vi.fn(), createInvoice: vi.fn(), listCustomers: vi.fn(), post: vi.fn(), settings: vi.fn() }));
+const lib = vi.hoisted(() => ({ opening: vi.fn(), createInvoice: vi.fn(), customers: vi.fn(), post: vi.fn(), settings: vi.fn(), suppliers: vi.fn() }));
 vi.mock("@/lib/accounting", () => ({
   accounting: { opening: lib.opening },
-  ar: { createInvoice: lib.createInvoice, listCustomers: lib.listCustomers },
+  ar: { createInvoice: lib.createInvoice },
 }));
 vi.mock("@/lib/api-client", async (orig) => ({
   ...(await orig<typeof import("@/lib/api-client")>()),
   api: { post: lib.post },
   apiFetcher: vi.fn((path: string) =>
-    path === "/settings" ? lib.settings() : Promise.resolve({ items: [{ id: "s1", name: "Gold Souk Ltd" }] })),
+    path === "/settings" ? lib.settings() : path.startsWith("/accounting/ar/customers?") ? lib.customers(path) : lib.suppliers(path)),
 }));
 
 const o = en.accounting.opening;
@@ -33,8 +33,9 @@ const pickSupplier = () => fireEvent.change(screen.getAllByRole("combobox")[0], 
 
 beforeEach(() => {
   for (const fn of Object.values(lib)) fn.mockReset();
-  lib.listCustomers.mockResolvedValue({ items: [{ id: "c1", name: "Rima Haddad", phone: null, currency: "USD", credit_limit: null }] });
+  lib.customers.mockResolvedValue({ items: [{ id: "c1", name: "Rima Haddad", phone: null, currency: "USD", credit_limit: null }], total: 1 });
   lib.post.mockResolvedValue({ id: "p1" });
+  lib.suppliers.mockResolvedValue({ items: [{ id: "s1", name: "Gold Souk Ltd" }], total: 1 });
   localStorage.clear();
 });
 
@@ -174,13 +175,54 @@ describe("opening balances", () => {
   });
 
   it("the customer picker lists USD customers only", async () => {
-    lib.listCustomers.mockResolvedValue({ items: [
+    lib.customers.mockResolvedValue({ total: 2, items: [
       { id: "c1", name: "Rima Haddad", phone: null, currency: "USD", credit_limit: null },
       { id: "c2", name: "Nabil Khoury", phone: null, currency: "LBP", credit_limit: null },
     ] });
     await ready();
     expect(await screen.findByRole("option", { name: "Rima Haddad" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Nabil Khoury" })).toBeNull();
+  });
+
+  it("reads every page of suppliers and lists them by name", async () => {
+    // The API sends the newest first, 100 at most.
+    const all = Array.from({ length: 101 }, (_, i) => ({ id: `s${i}`, name: i === 100 ? "Gold Souk Ltd" : `Supplier ${String(200 - i)}` }));
+    lib.suppliers.mockImplementation(async (path: string) => {
+      const q = new URLSearchParams(path.split("?")[1]);
+      const [page, size] = [Number(q.get("page")), Number(q.get("page_size"))];
+      return { items: all.slice((page - 1) * size, page * size), total: all.length };
+    });
+    await ready();
+    const names = Array.from(screen.getAllByRole("combobox")[0].querySelectorAll("option")).slice(1).map((x) => x.textContent);
+    expect(names).toHaveLength(101);
+    expect(names.slice(0, 2)).toEqual(["Gold Souk Ltd", "Supplier 101"]);
+    expect(lib.suppliers.mock.calls.map(([p]) => p)).toEqual([
+      "/suppliers?is_active=true&page_size=100&page=1", "/suppliers?is_active=true&page_size=100&page=2",
+    ]);
+  });
+
+  it("reads every page of customers, lists them by name and still leaves out the LBP ones", async () => {
+    // The API puts those who owe first, 100 at most; the last page holds the LBP customer.
+    const all = Array.from({ length: 202 }, (_, i) => ({ id: `c${i}`, name: `Customer ${500 - i}`, phone: null, currency: i === 201 ? "LBP" : "USD", credit_limit: null }));
+    lib.customers.mockImplementation(async (path: string) => {
+      const q = new URLSearchParams(path.split("?")[1]);
+      const [page, size] = [Number(q.get("page")), Number(q.get("page_size"))];
+      return { items: all.slice((page - 1) * size, page * size), total: all.length };
+    });
+    await ready();
+    await screen.findByRole("option", { name: "Customer 500" });
+    const names = Array.from(screen.getAllByRole("combobox")[1].querySelectorAll("option")).slice(1).map((x) => x.textContent);
+    expect(names).toHaveLength(201);
+    expect(names.slice(0, 2)).toEqual(["Customer 300", "Customer 301"]);
+    expect(names).not.toContain("Customer 299");
+    expect(lib.customers).toHaveBeenCalledTimes(3);
+  });
+
+  it("a backend that ignores the page parameters is asked once", async () => {
+    lib.customers.mockResolvedValue({ items: Array.from({ length: 200 }, (_, i) => ({ id: `c${i}`, name: `Customer ${i}`, phone: null, currency: "USD", credit_limit: null })) });
+    await ready();
+    expect(await screen.findByRole("option", { name: "Customer 199" })).toBeInTheDocument();
+    expect(lib.customers).toHaveBeenCalledTimes(1);
   });
 
   it("settings failed to load: all three forms stay disabled and the error shows", async () => {

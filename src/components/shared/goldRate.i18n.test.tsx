@@ -14,7 +14,7 @@ type HookValue = { rate?: GoldRate; error?: Error; isLoading: boolean; isValidat
 const hook = vi.hoisted(() => ({ value: {} as HookValue }));
 vi.mock("@/hooks/useGoldRate", () => ({ useGoldRate: () => hook.value }));
 const auth = vi.hoisted(() => ({ role: "ADMIN" as string | null }));
-vi.mock("@/lib/auth", () => ({ getStoredUser: () => (auth.role ? { role: auth.role } : null) }));
+vi.mock("@/hooks/useStoredUser", () => ({ useStoredUser: () => (auth.role ? { role: auth.role } : null) }));
 vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/lib/api-client")>()), api: { post: vi.fn(() => Promise.resolve()) } }));
 
 // GoldRateOut as GET /gold-price sends it; `source` is "live" or "override".

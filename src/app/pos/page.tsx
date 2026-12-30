@@ -1,8 +1,9 @@
 "use client";
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { mutate } from "swr";
 import { LogOut, Coins, Layers } from "lucide-react";
-import { useCart } from "@/hooks/useCart";
+import { useCart, type CartItem } from "@/hooks/useCart";
 import { useScanner } from "@/hooks/useScanner";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { ScanPanel, type ScanErrorReason } from "@/components/pos/ScanPanel";
@@ -11,26 +12,31 @@ import { GoldRateCard } from "@/components/shared/GoldRateCard";
 import { PosModeTabs } from "@/components/pos/PosModeTabs";
 import { AddUnitDialog } from "@/components/pos/AddUnitDialog";
 import { CheckoutConfirmDialog } from "@/components/pos/CheckoutConfirmDialog";
+import { EMPTY_CUSTOMER, customerReady, type CustomerDraft } from "@/components/pos/CustomerFields";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { TodayInBeirut } from "@/components/shared/TodayInBeirut";
-import { api, errorMessage, staleRateError } from "@/lib/api-client";
-import { logout, getStoredUser } from "@/lib/auth";
+import { api, errorStatus } from "@/lib/api-client";
+import { refusalMessage } from "@/lib/refusals";
+import { logout } from "@/lib/auth";
+import { useStoredUser } from "@/hooks/useStoredUser";
 import { useLang } from "@/context/LanguageContext";
 import { cn, toFiniteNumber } from "@/lib/utils";
-import type { OrderItemKind, ProductLookup, StaleRateAck } from "@/types/api";
+import type { OrderItemKind, ProductLookup, StaleRateAck, UnitPrice } from "@/types/api";
+
+/** Where today's price of a cart line is read. */
+function pricePath(i: CartItem): string {
+  if (i.kind === "COIN") return `/coins/${i.coinTypeId}/price`;
+  if (i.kind === "OUNCE") return `/ounces/${i.ounceTypeId}/price`;
+  return `/products/lookup/${i.code}`;
+}
 
 export default function POSPage() {
   const router = useRouter();
   const { t, isRTL } = useLang();
-  const [user, setUser] = useState<ReturnType<typeof getStoredUser>>(null);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setUser(getStoredUser());
-    setMounted(true);
-  }, []);
+  const user = useStoredUser();
 
   const {
-    items, paymentMethod, addItem, clear, discountPercent,
+    items, addItem, repriceItem, clear, discountPercent,
     subtotal, vat, total, vatPercent, discountAmount,
   } = useCart();
   // Only the re-fetch is needed here — the confirm dialog owns the guard state
@@ -41,7 +47,7 @@ export default function POSPage() {
   const [checkingOut, setCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [customerName, setCustomerName] = useState("");
+  const [customer, setCustomer] = useState<CustomerDraft>(EMPTY_CUSTOMER);
   const [addUnit, setAddUnit] = useState<"COIN" | "OUNCE" | null>(null);
 
   async function handleSignOut() {
@@ -101,8 +107,23 @@ export default function POSPage() {
   useScanner(handleScan);
 
   function handleCheckout() {
-    if (items.length === 0) return;
+    if (items.length === 0 || !customerReady(customer)) return;
     setConfirming(true);
+  }
+
+  /** Today's rate, VAT and price for every line, so the dialog shows the total the server will accept. */
+  async function refreshPrices() {
+    await Promise.all([
+      refreshRate(),
+      mutate("/settings"),
+      ...items.map(async (i) => {
+        // A price that cannot be read leaves its line as it was: the server refuses a wrong total again.
+        const price = await api.get<Pick<UnitPrice, "final_price" | "gold_rate_24k">>(pricePath(i)).catch(() => null);
+        const goldRate24k = toFiniteNumber(price?.gold_rate_24k);
+        const unitPrice = toFiniteNumber(price?.final_price);
+        if (goldRate24k !== null && unitPrice !== null) repriceItem(i.cartId, { goldRate24k, unitPrice });
+      }),
+    ]);
   }
 
   async function submitOrder(ack?: StaleRateAck) {
@@ -120,27 +141,38 @@ export default function POSPage() {
           }
           return { item_kind: "PRODUCT", product_id: i.productId, quantity: i.quantity };
         }),
-        payment_method: paymentMethod,
-        customer_name: customerName || null,
+        // No payment_method: the order is PENDING until the cashier collects.
+        customer_name: customer.name.trim(),
+        // Always the details: the server matches a returning customer by phone
+        // (and adds any new email / notes to what it already has).
+        customer: {
+          name: customer.name.trim(),
+          phone: customer.phone.trim(),
+          email: customer.email.trim() || null,
+          notes: customer.notes.trim() || null,
+        },
         discount_percent: discountPercent || 0,
+        // What the dialog shows; the server refuses (409) when its own total differs.
+        expected_total_usd: total.toFixed(2),
         stale_rate_ack: ack ?? null,
       });
       clear();
       setConfirming(false);
+      // Clear the customer too: the next order is for the next customer.
+      setCustomer(EMPTY_CUSTOMER);
       router.push(`/pos/confirmation/${order.id}`);
     } catch (err) {
       // The server is the enforcement point. A 409 can arrive without the dialog
       // ever having shown the notice — a stale tab, or the rate ageing past the
       // threshold mid-cart. Keep the dialog open so the cashier can confirm.
-      const stale = staleRateError(err);
-      // Pull market_closed immediately; don't wait for the 30s poll. Without
-      // this the dialog shows the server's message with no checkbox and a still-
-      // enabled button, which just 409s again until the poll catches up.
-      if (stale) refreshRate();
       // The guard's own sentence when it is a stale-rate refusal (its `message`
       // is the detail's readable part), any other reason the server gave, or
       // the translated fallback when it gave none.
-      setCheckoutError(errorMessage(err, t.checkout.failed));
+      setCheckoutError(refusalMessage(err, t.checkout.failed, t));
+      // Pull the rate (and market_closed) and the prices now; don't wait for the
+      // 30s poll. Without this the dialog shows the server's message over the old
+      // total and a still-enabled button, which just 409s again.
+      if (errorStatus(err) === 409) await refreshPrices();
     } finally {
       setCheckingOut(false);
     }
@@ -168,7 +200,7 @@ export default function POSPage() {
         <div className="ms-auto flex items-center gap-5 shrink-0">
           <div className="hidden md:flex flex-col items-end">
             <TodayInBeirut className="text-pos-gray text-[10px] uppercase tracking-widest" />
-            {mounted && user && (
+            {user && (
               <span className="text-pos-cream text-xs mt-0.5">{user.name}</span>
             )}
           </div>
@@ -219,8 +251,8 @@ export default function POSPage() {
 
         <main className="flex-1 flex flex-col overflow-hidden">
           <CheckoutPanel
-            customerName={customerName}
-            onCustomerNameChange={setCustomerName}
+            customer={customer}
+            onCustomerChange={setCustomer}
             onCheckout={handleCheckout}
             checkingOut={checkingOut}
           />
@@ -244,8 +276,9 @@ export default function POSPage() {
         discountPercent={discountPercent}
         discountAmount={discountAmount}
         total={total}
-        paymentMethod={paymentMethod}
-        customerName={customerName}
+        customerName={customer.name.trim()}
+        customerPhone={customer.phone.trim()}
+        returningOrders={customer.match ? customer.match.paid_orders : null}
         submitting={checkingOut}
         error={checkoutError}
         onConfirm={submitOrder}

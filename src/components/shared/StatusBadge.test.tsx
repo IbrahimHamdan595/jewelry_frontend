@@ -6,7 +6,7 @@ import ar from "@/i18n/ar";
 import type { OrderStatus } from "@/types/api";
 
 // The OrderStatus enum as the API sends it (app/models: OrderStatus).
-const STATUSES: OrderStatus[] = ["COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED", "VOIDED"];
+const STATUSES: OrderStatus[] = ["PENDING", "COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED", "VOIDED", "CANCELLED"];
 
 describe("StatusBadge (NEX-64)", () => {
   it.each(STATUSES)("%s is named in Arabic, with no English left", (status) => {
@@ -17,15 +17,23 @@ describe("StatusBadge (NEX-64)", () => {
   });
 
   it.each([
-    ["COMPLETED", "completed"],
+    ["PENDING", "pending"],
+    ["COMPLETED", "paid"],
     ["PARTIALLY_REFUNDED", "partially refunded"],
     ["REFUNDED", "refunded"],
     ["VOIDED", "voided"],
+    ["CANCELLED", "cancelled"],
   ] as const)("%s keeps its English wording and its colour", (status, wording) => {
     render(<StatusBadge status={status} />);
     const badge = screen.getByText(wording);
     expect(badge).toHaveClass("uppercase");
-    expect(badge.className).toMatch(/text-status-(completed|refunded|voided)/);
+    expect(badge.className).toMatch(/text-status-(pending|completed|refunded|voided|cancelled)/);
+  });
+
+  it.each(STATUSES)("%s on the dark till screens uses a light text colour, not the admin one", (status) => {
+    const { container } = render(<StatusBadge status={status} variant="dark" />);
+    expect(container.querySelector("span")!.className).toMatch(/text-[a-z]+-300/);
+    expect(container.querySelector("span")!.className).not.toMatch(/text-status-/);
   });
 
   it("a status this build has no name for is shown readably rather than dropped", () => {

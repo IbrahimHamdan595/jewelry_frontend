@@ -13,7 +13,7 @@ vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/l
 
 const LOT_ID = "7b1e4c90-55aa-4d2f-9c11-0a1b2c3d4e5f";
 const supplier = { supplier: { id: "s1", name: "Abu Ali Gold" } };
-const lots = { items: [{ id: LOT_ID, karat: "K21", weight_grams: 50, weight_remaining_grams: 30.25, source: "SUPPLIER", is_depleted: false }] };
+const lots = { items: [{ id: LOT_ID, karat: "K21", weight_grams: 50, weight_remaining_grams: 30.25, source: "SUPPLIER", acquired_at: "2026-03-12T10:00:00Z", label: null, is_depleted: false }] };
 const coins = { items: [{ id: "c1", code: "LIRA-21", karat: "K21", weight_grams: 8 }] };
 const ounces = { items: [{ id: "o1", code: "OZ-PAMP", karat: "K24", weight_grams: 31.1 }] };
 
@@ -48,8 +48,8 @@ function leaves(node: unknown, path: string): [string, string][] {
 }
 
 // Left as-is on purpose: the supplier's name comes from the database, and
-// lot ids and coin / ounce codes are machine identifiers.
-const DATA = [supplier.supplier.name, LOT_ID.slice(0, 8), coins.items[0].code, ounces.items[0].code];
+// coin / ounce codes are machine identifiers.
+const DATA = [supplier.supplier.name, coins.items[0].code, ounces.items[0].code];
 
 function renderPage(lang: "en" | "ar") {
   return render(<LanguageProvider initialLang={lang}><NewPurchasePage /></LanguageProvider>);
@@ -138,7 +138,8 @@ describe("new supplier purchase labels and i18n (NEX-64)", () => {
       expect(within(line).getByRole("button", { name: sp.removeGoldLine })).toBeInTheDocument();
     }
     const lot = within(first).getByLabelText(sp.lot);
-    expect(within(lot).getByRole("option", { name: `${LOT_ID.slice(0, 8)}… · 30.250g` })).toBeInTheDocument();
+    // an unnamed lot reads as where it came from and when, never its id
+    expect(within(lot).getByRole("option", { name: `${en.lots.sources.SUPPLIER} · 12 Mar 2026 · 30.250g` })).toBeInTheDocument();
     expect(within(second).getByLabelText(sp.lot)).not.toBe(lot);
 
     fireEvent.click(within(first).getByRole("button", { name: sp.removeGoldLine }));
@@ -169,7 +170,7 @@ describe("new supplier purchase labels and i18n (NEX-64)", () => {
     const kind = within(item).getByLabelText(sp.itemKind);
     const names = () => Array.from(item.querySelectorAll("input, select, textarea")).map((el) => el.getAttribute("aria-label"));
 
-    expect(names()).toEqual([sp.itemKind, sp.unitCost, sp.karat, sp.weight, sp.itemNotes]);
+    expect(names()).toEqual([sp.itemKind, sp.unitCost, sp.karat, sp.weight, en.lots.lotName, sp.itemNotes]);
     fireEvent.change(kind, { target: { value: "COIN" } });
     expect(names()).toEqual([sp.itemKind, sp.unitCost, sp.coinType, sp.qty]);
     expect(within(item).getByRole("option", { name: "LIRA-21 · K21 · 8g" })).toBeInTheDocument();
@@ -290,5 +291,139 @@ describe("stone cost on a purchased piece (open point 2 a)", () => {
     // Back to CASH: the box returns empty, the cleared value does not come back.
     fireEvent.click(screen.getByRole("button", { name: /^CASH/ }));
     expect(within(item).getByLabelText(sp.stoneCost)).toHaveValue(null);
+  });
+
+  it("paid in cash, the due is the items' total: read-only, and that is what is sent", async () => {
+    await submitProduct("");
+    const due = screen.getByLabelText(sp.totalCashDue);
+    expect(due).toHaveValue(1000);
+    expect(due).toHaveAttribute("readonly");
+    expect(due).toHaveAccessibleDescription(sp.cashDueFromItems);
+    fireEvent.click(screen.getByRole("button", { name: sp.recordPurchase }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect((vi.mocked(api.post).mock.calls[0] as [string, { total_cash_due: string }])[1].total_cash_due).toBe("1000.00");
+  });
+
+  it("the category is picked from the saved categories, and its id is sent", async () => {
+    swr.byKey["/categories"] = [
+      { id: "c1", name_en: "Rings", name_ar: "خواتم", slug: "rings", is_active: true, created_at: "" },
+      { id: "c2", name_en: "Bracelets", name_ar: "أساور", slug: "bracelets", is_active: true, created_at: "" },
+    ];
+    const item = await submitProduct("");
+    const pick = within(item).getByRole("combobox", { name: sp.category });
+    expect(within(pick).getAllByRole("option").map((o) => o.textContent)).toEqual([en.products.selectCategory, "Rings", "Bracelets"]);
+    fireEvent.change(pick, { target: { value: "c2" } });
+    const product = await posted();
+    expect(product.category_id).toBe("c2");
+    expect(product.category).toBe("Bracelets");
+  });
+});
+
+describe("an incomplete gold payment line is caught before the request", () => {
+  beforeEach(() => {
+    swr.byKey = { "/suppliers/s1": supplier, "/lots?page_size=200": lots };
+    vi.mocked(api.post).mockReset();
+    vi.mocked(api.post).mockResolvedValue({});
+  });
+  const sp = en.supplierPurchase;
+
+  it("empty grams: nothing is posted, the alert says why and the grams box turns invalid; filled, it posts", async () => {
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: /^GOLD/ }));
+    fireEvent.click(screen.getByRole("button", { name: sp.addItem })); // the save button needs one item
+    fireEvent.click(screen.getByRole("button", { name: sp.addGoldLine }));
+    const line = screen.getByRole("group", { name: sp.goldLineN(1) });
+    const lot = within(line).getByLabelText(sp.lot);
+    const grams = within(line).getByLabelText(sp.grams);
+    expect(grams).toHaveAttribute("aria-invalid", "false"); // no red before the first submit
+    fireEvent.change(within(line).getByLabelText(sp.karat), { target: { value: lots.items[0].karat } });
+    fireEvent.change(lot, { target: { value: LOT_ID } });
+    fireEvent.change(grams, { target: { value: "" } }); // picking the lot filled it in
+
+    fireEvent.click(screen.getByRole("button", { name: sp.recordPurchase }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(sp.goldLineIncomplete);
+    expect(api.post).not.toHaveBeenCalled();
+    expect(grams).toHaveAttribute("aria-invalid", "true");
+    expect(lot).toHaveAttribute("aria-invalid", "false");
+
+    fireEvent.change(grams, { target: { value: "5" } });
+    expect(grams).toHaveAttribute("aria-invalid", "false");
+    fireEvent.click(screen.getByRole("button", { name: sp.recordPurchase }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    const [, body] = vi.mocked(api.post).mock.calls[0] as [string, { gold_payments_at_creation: unknown[] }];
+    expect(body.gold_payments_at_creation).toEqual([{ lot_id: LOT_ID, grams: "5", karat: lots.items[0].karat }]);
+  });
+});
+
+describe("picking a lot fills in its grams", () => {
+  const LOT_2 = "2c9d0e11-0000-4000-8000-000000000002";
+  beforeEach(() => {
+    const second = { ...lots.items[0], id: LOT_2, weight_grams: 40, weight_remaining_grams: 40 };
+    swr.byKey = { "/suppliers/s1": supplier, "/lots?page_size=200": { items: [...lots.items, second] } };
+  });
+  const sp = en.supplierPurchase;
+
+  /** GOLD mode, K21 due typed (or not), then one line per lot pick; returns each line's grams box. */
+  function pick(due: string | null, lines: number, lotIds = [LOT_ID, LOT_2]) {
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: /^GOLD/ }));
+    if (due !== null) fireEvent.change(within(screen.getByRole("group", { name: sp.totalGoldDue })).getByLabelText("K21"), { target: { value: due } });
+    return Array.from({ length: lines }, (_, i) => {
+      fireEvent.click(screen.getByRole("button", { name: sp.addGoldLine }));
+      const line = screen.getByRole("group", { name: sp.goldLineN(i + 1) });
+      fireEvent.change(within(line).getByLabelText(sp.lot), { target: { value: lotIds[i] } });
+      return within(line).getByLabelText(sp.grams);
+    });
+  }
+
+  it("the rest of the due when the lot holds more: 10 of its 30.25", () => {
+    expect(pick("10", 1)[0]).toHaveValue(10);
+  });
+  it("the whole lot when the due is larger: 30.25 of 50", () => {
+    expect(pick("50", 1)[0]).toHaveValue(30.25);
+  });
+  it("a second lot takes only what the first left: 50 due → 30.25, then 19.75 of the 40", () => {
+    const [first, second] = pick("50", 2);
+    expect([first, second].map((g) => (g as HTMLInputElement).value)).toEqual(["30.25", "19.75"]);
+  });
+  it("nothing due typed yet: the whole lot", () => {
+    expect(pick(null, 1)[0]).toHaveValue(30.25);
+  });
+  it("the due already covered: left empty, so the submit check catches it", () => {
+    expect(pick("30.25", 2)[1]).toHaveValue(null);
+  });
+  it("the same lot on a second line offers only what the first left in it: 30.25 taken → empty", () => {
+    expect(pick("50", 2, [LOT_ID, LOT_ID])[1]).toHaveValue(null);
+  });
+});
+
+describe("lots carry the owner's name", () => {
+  beforeEach(() => {
+    swr.byKey = { "/suppliers/s1": supplier, "/lots?page_size=200": { items: [{ ...lots.items[0], label: "Safe box 1" }] } };
+    vi.mocked(api.post).mockReset();
+    vi.mocked(api.post).mockResolvedValue({});
+  });
+  const sp = en.supplierPurchase;
+
+  it("a named lot reads as its name in the picker", () => {
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: /^GOLD/ }));
+    fireEvent.click(screen.getByRole("button", { name: sp.addGoldLine }));
+    const lot = within(screen.getByRole("group", { name: sp.goldLineN(1) })).getByLabelText(sp.lot);
+    expect(within(lot).getByRole("option", { name: "Safe box 1 · 30.250g" })).toBeInTheDocument();
+  });
+
+  it("a pure-gold line sends the name typed for its new lot, and no key when left blank", async () => {
+    renderPage("en");
+    for (const name of ["Bar from Sami", "  "]) {
+      fireEvent.click(screen.getByRole("button", { name: sp.addItem }));
+      const item = screen.getAllByRole("group").at(-1) as HTMLElement;
+      fireEvent.change(within(item).getByLabelText(sp.weight), { target: { value: "12.5" } });
+      fireEvent.change(within(item).getByLabelText(en.lots.lotName), { target: { value: name } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: sp.recordPurchase }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    const [, body] = vi.mocked(api.post).mock.calls[0] as [string, { items: Record<string, unknown>[] }];
+    expect(body.items.map((i) => i.lot_label)).toEqual(["Bar from Sami", undefined]);
   });
 });

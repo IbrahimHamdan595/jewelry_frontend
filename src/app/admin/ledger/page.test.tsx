@@ -17,9 +17,14 @@ vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/l
 
 const REF_ID = "7b1e4c90-55aa-4d2f-9c11-0a1b2c3d4e5f";
 const ACTOR_ID = "c0ffee12-0000-4000-8000-000000000001";
+// A real SUPPLIER_PAYMENT_GOLD payload, with the names the API adds.
 const entry = {
-  id: "e1", event_type: "SUPPLIER_PAYMENT_CASH", actor_user_id: ACTOR_ID, occurred_at: "2026-09-05T10:00:00Z",
-  ref_type: "supplier_payment", ref_id: REF_ID, payload: { amount: "100.00", unit: "CASH" }, created_at: "2026-09-05T10:00:00Z",
+  id: "e1", event_type: "SUPPLIER_PAYMENT_GOLD", actor_user_id: ACTOR_ID, actor_name: "Fawaz", occurred_at: "2026-09-05T10:00:00Z",
+  ref_type: "supplier_payment", ref_id: REF_ID, ref_label: "Abu Ali Gold", created_at: "2026-09-05T10:00:00Z",
+  payload: {
+    supplier_id: "s1", karat: "K21", amount_grams: "10.000", lots_consumed: { K21: "10.000" },
+    balance_before: "10.000", balance_after: "0.000", notes: "",
+  },
 };
 const ledger = { items: [entry], total: 120, page: 1, page_size: 50 };
 // The shapes below are what GET /inventory/reconcile returns: the karat is
@@ -65,17 +70,8 @@ function leaves(node: unknown, path: string): [string, string][] {
   return Object.entries(node as Record<string, unknown>).flatMap(([key, value]) => leaves(value, `${path}.${key}`));
 }
 
-// Left as-is on purpose. The audit ledger shows what the backend recorded:
-// event codes, reference types, ids and the raw JSON payload are machine
-// identifiers (the event code is also what the filter matches on), supplier
-// names are data, and Discord is a product name inside an Arabic sentence.
-const DATA: (string | RegExp)[] = [
-  /\b[A-Z]+(?:_[A-Z]+)*\b/g, // event codes: LOT_CREATED, SALE_ON_STALE_RATE_ACK, MELT …
-  /\b[a-z]+(?:_[a-z]+)+\b/g, // reference types and the table name: gold_lot, supplier_balances …
-  /^(?:order|category|product|supplier)$/, // the single-word reference types, as options and in rows
-  REF_ID.slice(0, 12), ACTOR_ID.slice(0, 8),
-  "Abu Ali Gold", "Discord",
-];
+// Left as-is on purpose: names are data, and Discord is a product name inside an Arabic sentence.
+const DATA: (string | RegExp)[] = ["Abu Ali Gold", "Fawaz", "Discord"];
 
 function renderPage(lang: "en" | "ar") {
   return render(<LanguageProvider initialLang={lang}><LedgerPage /></LanguageProvider>);
@@ -101,33 +97,25 @@ describe("inventory ledger labels and i18n (NEX-64)", () => {
   it("every filter is reachable by its label, and the label's control is the field", () => {
     renderPage("en");
     const l = en.inventoryLedger;
-    const eventType = expectLabelled(l.eventType, "INPUT");
-    expect(eventType).toHaveAttribute("list", "event-presets");
+    expectLabelled(l.eventType, "SELECT");
     expectLabelled(l.refType, "SELECT");
     expect(expectLabelled(l.refId, "INPUT")).toHaveAttribute("placeholder", l.refIdPlaceholder);
   });
 
-  it("keeps the presets out of the event-type field's name, and still offers them", () => {
-    const { container } = renderPage("en");
-    const label = screen.getByLabelText(en.inventoryLedger.eventType).closest("label") as HTMLLabelElement;
-    expect(label.textContent).toBe(en.inventoryLedger.eventType);
-    const presets = Array.from(container.querySelectorAll("#event-presets option")).map((o) => o.getAttribute("value"));
-    expect(presets).toContain("SUPPLIER_PAYMENT_CASH");
-    expect(presets).toContain("PRODUCT_STOCK_ADJUSTED");
-    expect(presets).toContain("MELT_UNDONE");
-    expect(presets).toHaveLength(35);
+  it("the filters list every event and reference type by name, and filter on the code", () => {
+    renderPage("ar");
+    const l = ar.inventoryLedger;
+    const options = (label: string) => within(screen.getByLabelText(label)).getAllByRole("option").slice(1); // after "any"
+    const events = options(l.eventType);
+    expect(events).toHaveLength(Object.keys(en.inventoryLedger.events).length);
+    expect(events.find((o) => o.getAttribute("value") === "STOCK_TAKE_LINE_APPROVED")).toHaveTextContent(l.events.STOCK_TAKE_LINE_APPROVED);
+    const refs = options(l.refType);
+    expect(refs.find((o) => o.getAttribute("value") === "stock_take_line")).toHaveTextContent(l.refTypes.stock_take_line);
+    fireEvent.change(screen.getByLabelText(l.refType), { target: { value: "gold_lot" } });
+    expect(swr.keys.at(-1)).toContain("ref_type=gold_lot");
   });
 
-  it("the event filter offers the five stock-take events; the ref filter offers stock_take and stock_take_line", () => {
-    const { container } = renderPage("en");
-    const presets = Array.from(container.querySelectorAll("#event-presets option")).map((o) => o.getAttribute("value"));
-    for (const e of ["STARTED", "SUBMITTED", "LINE_APPROVED", "LINE_REJECTED", "CLOSED"]) expect(presets).toContain(`STOCK_TAKE_${e}`);
-    const refs = within(screen.getByLabelText(en.inventoryLedger.refType)).getAllByRole("option").map((o) => o.getAttribute("value"));
-    expect(refs).toContain("stock_take");
-    expect(refs).toContain("stock_take_line");
-  });
-
-  it("still filters by the raw event code typed into the labelled field", () => {
+  it("filters by the event code behind the chosen name", () => {
     renderPage("ar");
     fireEvent.change(screen.getByLabelText(ar.inventoryLedger.eventType), { target: { value: "MELT" } });
     expect(swr.keys.at(-1)).toContain("event_type=MELT");
@@ -142,9 +130,8 @@ describe("inventory ledger labels and i18n (NEX-64)", () => {
     for (const header of [l.colDetails, l.colEvent, l.colRef, l.colActor, l.colOccurred]) {
       expect(screen.getByRole("columnheader", { name: header }), header).toBeInTheDocument();
     }
-    for (const text of [l.eventType, l.refType, l.refId]) expectLabelled(text, text === l.refType ? "SELECT" : "INPUT");
-    expect(screen.getByLabelText(l.eventType)).toHaveAttribute("placeholder", l.any);
-    expect(screen.getByRole("option", { name: l.any })).toBeInTheDocument();
+    for (const text of [l.eventType, l.refType, l.refId]) expectLabelled(text, text === l.refId ? "INPUT" : "SELECT");
+    expect(screen.getAllByRole("option", { name: l.any })).toHaveLength(2);
     expect(screen.getByText(l.pageSummary(1, 3, 120))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: l.prev })).toBeDisabled();
     expect(screen.getByRole("button", { name: l.next })).toBeEnabled();
@@ -152,7 +139,7 @@ describe("inventory ledger labels and i18n (NEX-64)", () => {
     // The date follows the app language (Arabic month name, Western digits).
     expect(screen.getByText(/أيلول|سبتمبر/)).toBeInTheDocument();
 
-    for (const english of ["Audit ledger", "Supplier balance reconciliation", "Event type", "Ref type", "Ref id", "Event", "Ref", "Actor", "Occurred", "any", "Silent", "Run reconcile", "← Prev", "Next →"]) {
+    for (const english of ["Audit ledger", "Check supplier balances", "Event type", "Ref type", "Ref id", "Event", "Ref", "Actor", "Occurred", "any", "Silent", "Run check", "← Prev", "Next →"]) {
       expect(screen.queryByText(english), english).toBeNull();
     }
     expect(englishLeft(container, DATA)).toEqual([]);
@@ -160,24 +147,66 @@ describe("inventory ledger labels and i18n (NEX-64)", () => {
 
   it("the no-English check is not vacuous: it flags the English render", () => {
     const { container } = renderPage("en");
-    expect(englishLeft(container, DATA)).toEqual(expect.arrayContaining(["Audit ledger", "Event type", "exact UUID", "Run reconcile", "Next →"]));
+    expect(englishLeft(container, DATA)).toEqual(expect.arrayContaining(["Audit ledger", "Event type", "exact UUID", "Run check", "Next →"]));
   });
 
-  it("places the table name inside the Arabic sentence, in monospace", () => {
+  it("explains the balance check in plain words, with no table name", () => {
     renderPage("ar");
-    const table = screen.getByText("supplier_balances");
-    expect(table).toHaveClass("font-mono");
-    const [before, after] = ar.inventoryLedger.reconcileHelp.split("{table}");
-    expect(table.parentElement).toHaveTextContent(`${before}supplier_balances${after}`.replace(/\s+/g, " "));
-    expect(table.parentElement?.textContent).not.toContain("{table}");
+    expect(screen.getByText(ar.inventoryLedger.reconcileHelp)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/supplier_balances|\{table\}/);
   });
 
-  it("keeps event codes, reference types and the payload exactly as recorded", () => {
-    renderPage("ar");
-    expect(screen.getByText("SUPPLIER_PAYMENT_CASH")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "gold_lot" })).toBeInTheDocument();
-    fireEvent.click(screen.getByText("SUPPLIER_PAYMENT_CASH"));
-    expect(screen.getByText(/"amount": "100.00"/)).toBeInTheDocument();
+  it("names the event, the thing and the person instead of codes and ids", () => {
+    const { container } = renderPage("ar");
+    const l = ar.inventoryLedger;
+    const row = screen.getByText(l.events.SUPPLIER_PAYMENT_GOLD, { selector: "span" }).closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent(l.refTypes.supplier_payment);
+    expect(row).toHaveTextContent("Abu Ali Gold");
+    expect(row).toHaveTextContent("Fawaz");
+    expect(container.textContent).not.toContain("SUPPLIER_PAYMENT_GOLD");
+    expect(container.textContent).not.toContain(REF_ID.slice(0, 12));
+    expect(container.textContent).not.toContain(ACTOR_ID.slice(0, 8));
+  });
+
+  it("shows the details as a translated list, ids left to the technical details", () => {
+    const { container } = renderPage("ar");
+    const l = ar.inventoryLedger;
+    fireEvent.click(screen.getByText(l.events.SUPPLIER_PAYMENT_GOLD, { selector: "span" }));
+    const list = container.querySelector("dl") as HTMLElement;
+    const pairs = Array.from(list.querySelectorAll("dt")).map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    expect(pairs).toEqual([
+      [l.fields.karat, "21K"],
+      [l.fields.amount_grams, "10.000"],
+      [l.fields.lots_consumed, "21K: 10.000"],
+      [l.fields.balance_before, "10.000"],
+      [l.fields.balance_after, "0.000"],
+      [l.fields.notes, "—"],
+    ]);
+    expect(list.textContent).not.toContain("s1"); // supplier_id
+    const raw = screen.getByText(l.technicalDetails).closest("details") as HTMLElement;
+    expect(raw.querySelector("pre")).toHaveTextContent(`"ref_id": "${REF_ID}"`);
+    expect(raw.querySelector("pre")).toHaveTextContent('"amount_grams": "10.000"');
+  });
+
+  it("an edit shows each changed field as before → after, codes and booleans in words", () => {
+    swr.data = { ...ledger, items: [{ ...entry, event_type: "PRODUCT_UPDATED", ref_type: "product", payload: { diff: { is_active: { from: true, to: false }, status: { from: "AVAILABLE", to: "SOLD" } } } }] };
+    const { container } = renderPage("ar");
+    const l = ar.inventoryLedger;
+    fireEvent.click(screen.getByText(l.events.PRODUCT_UPDATED, { selector: "span" }));
+    const pairs = Array.from(container.querySelectorAll("dl dt")).map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+    expect(pairs).toEqual([
+      [l.fields.is_active, `${l.yes} → ${l.no}`],
+      ["status", `${l.values.AVAILABLE} → ${l.values.SOLD}`], // an unknown field keeps its key
+    ]);
+  });
+
+  it("falls back to the code and short ids when there is no name", () => {
+    swr.data = { ...ledger, items: [{ ...entry, event_type: "NEW_THING", actor_name: null, ref_label: null }] };
+    renderPage("en");
+    const row = screen.getByText("NEW_THING").closest("tr") as HTMLElement;
+    expect(screen.getByText("NEW_THING")).toHaveClass("font-mono");
+    expect(row).toHaveTextContent(`${REF_ID.slice(0, 12)}…`);
+    expect(row).toHaveTextContent(`${ACTOR_ID.slice(0, 8)}…`);
   });
 
   it("reports drifts in Arabic, with the unit labels translated", async () => {
@@ -249,7 +278,7 @@ describe("inventory ledger labels and i18n (NEX-64)", () => {
     expect(container.querySelector("svg.lucide-chevron-right")).toHaveClass("rtl:rotate-180");
     container.querySelectorAll("svg[class*='lucide-arrow-'], svg[class*='lucide-chevron-left'], svg[class*='lucide-chevron-right'], svg[class*='lucide-toggle-']").forEach((icon) => expect(icon).toHaveClass("rtl:rotate-180"));
     // Expanded, the chevron points down in either direction.
-    fireEvent.click(screen.getByText("SUPPLIER_PAYMENT_CASH"));
+    fireEvent.click(screen.getByText(ar.inventoryLedger.events.SUPPLIER_PAYMENT_GOLD, { selector: "span" }));
     expect(container.querySelector("svg.lucide-chevron-down")).not.toHaveClass("rtl:rotate-180");
   });
 
@@ -276,8 +305,4 @@ describe("the inventoryLedger namespace is translated, not English placeholders"
     expect(ar.inventoryLedger.unitGold(null)).toBe("ذهب");
   });
 
-  it("both languages keep the {table} token the page splits on", () => {
-    expect(en.inventoryLedger.reconcileHelp.split("{table}")).toHaveLength(2);
-    expect(ar.inventoryLedger.reconcileHelp.split("{table}")).toHaveLength(2);
-  });
 });

@@ -197,3 +197,45 @@ describe("receivables — a customer's invoices", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Invoice not found");
   });
 });
+
+describe("receivables — the customer search asks the server (audit #12)", () => {
+  it("sends the typed text to listCustomers", async () => {
+    renderWithSwitch(<Receivables />, "en");
+    await screen.findByRole("option", { name: "Rima Haddad" });
+    lib.listCustomers.mockResolvedValue({ items: [] });
+    fireEvent.change(screen.getByRole("searchbox", { name: en.common.search }), { target: { value: "rim" } });
+    await vi.waitFor(() => expect(lib.listCustomers).toHaveBeenLastCalledWith("rim"), { timeout: 2000 });
+    expect(await screen.findByText(en.accounting.receivables.empty)).toBeInTheDocument();
+  });
+});
+
+describe("receivables — re-audit fixes", () => {
+  it("a double click on Record posts one receipt", async () => {
+    let resolve!: (v: unknown) => void;
+    lib.createReceipt.mockReturnValue(new Promise((r) => { resolve = r; }));
+    renderWithSwitch(<Receivables />, "en");
+    await screen.findByRole("option", { name: "Rima Haddad" });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "c1" } });
+    fireEvent.change(screen.getByPlaceholderText(en.accounting.receivables.amountPlaceholder), { target: { value: "150" } });
+    const btn = screen.getByRole("button", { name: en.accounting.receivables.recordBtn });
+    fireEvent.click(btn); fireEvent.click(btn);
+    expect(lib.createReceipt).toHaveBeenCalledTimes(1);
+    resolve({ receipt_no: "RC-1", unapplied_amount: "0.00" });
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+  });
+
+  it("clearing the search lists everyone again; a picked customer the search hides is unpicked", async () => {
+    renderWithSwitch(<Receivables />, "en");
+    await screen.findByRole("option", { name: "Rima Haddad" });
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "c1" } });
+    lib.listCustomers.mockResolvedValue({ items: [] });
+    const box = screen.getByRole("searchbox", { name: en.common.search });
+    fireEvent.change(box, { target: { value: "zz" } });
+    await vi.waitFor(() => expect(lib.listCustomers).toHaveBeenLastCalledWith("zz"), { timeout: 2000 });
+    await vi.waitFor(() => expect((screen.getAllByRole("combobox")[0] as HTMLSelectElement).value).toBe(""));
+    lib.listCustomers.mockResolvedValue({ items: [CUSTOMER] });
+    fireEvent.change(box, { target: { value: "" } });
+    await vi.waitFor(() => expect(lib.listCustomers).toHaveBeenLastCalledWith(""));
+    expect(await screen.findByRole("option", { name: "Rima Haddad" })).toBeInTheDocument();
+  });
+});

@@ -9,6 +9,7 @@ export default function InventoryLayout({ children }: { children: React.ReactNod
   const { t } = useLang();
   // Each tab's label lives with its own screen's strings.
   const tabs = [
+    { href: "/admin/inventory/summary", label: t.stockSummary.tab },
     { href: "/admin/inventory/lots", label: t.lots.tab },
     { href: "/admin/inventory/buybacks", label: t.buybacks.tab },
     { href: "/admin/inventory/alerts", label: t.stockAlerts.tab },

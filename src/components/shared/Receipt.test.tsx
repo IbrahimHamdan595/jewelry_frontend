@@ -11,7 +11,7 @@ import ar from "@/i18n/ar";
 // Fixtures are what the backend's three builders send (app/core/receipt.py, ReceiptOut):
 //  - decimals as strings; quantity is a decimal too;
 //  - karat is the LABEL ("21K"), not the enum value;
-//  - description_ar is never set, so every line prints its stored (English) name;
+//  - description_ar is set on a SALE line whose item has an Arabic name, else null;
 //  - a SALE has no party phone, a product line is always quantity 1 (coins carry the count);
 //  - a BUYBACK has one line, no code, the seller's phone, and no VAT / discount / LBP / payment;
 //  - a SUPPLIER_PURCHASE references the purchase id and carries its payment mode (CASH / GOLD / MIXED).
@@ -124,9 +124,20 @@ describe("Receipt — printed in the active language (NEX-64)", () => {
     expect(sheet).toHaveTextContent("Gold Ring 💎");
     expect(sheet).toHaveTextContent("Ottoman Lira ×2");
     // The backend sends the karat label ("21K") — printed as is, never re-prefixed.
-    expect(sheet).toHaveTextContent(`FN-21K-0001 · 21K · 5.250g · ${ar.receipt.stonesLine("$120.00")}`);
-    expect(sheet).toHaveTextContent("FN-COIN-22K-0001 · 22K · 7.200g · @ $350.00");
+    expect(sheet).toHaveTextContent(`FN-21K-0001 · 21K · 5.250غ\u200e · ${ar.receipt.stonesLine("$120.00")}`);
+    expect(sheet).toHaveTextContent("FN-COIN-22K-0001 · 22K · 7.200غ\u200e · @ $350.00");
     expect(sheet).not.toHaveTextContent("K21K");
+  });
+
+  it("a line with an Arabic name prints it in Arabic, and its stored name in English", () => {
+    const named = { ...sale, lines: [{ ...sale.lines[0], description_ar: "خاتم ذهب" }] };
+    const show = (lang: "en" | "ar") => render(<LanguageProvider initialLang={lang}><Receipt data={named} /></LanguageProvider>);
+    const { unmount } = show("ar");
+    expect(screen.getByText(/خاتم ذهب/)).toBeInTheDocument();
+    expect(screen.queryByText(/Gold Ring/)).toBeNull();
+    unmount();
+    show("en");
+    expect(screen.getByText(/Gold Ring/)).toBeInTheDocument();
   });
 
   it("identifiers are isolated left-to-right: reference, phones, VAT number, each line's machine run", () => {
@@ -135,8 +146,8 @@ describe("Receipt — printed in the active language (NEX-64)", () => {
       "+961 1 555 555",
       "601-123456",
       "ORD-20260908-001",
-      "FN-21K-0001 · 21K · 5.250g",
-      "FN-COIN-22K-0001 · 22K · 7.200g · @ $350.00",
+      "FN-21K-0001 · 21K · 5.250غ\u200e",
+      "FN-COIN-22K-0001 · 22K · 7.200غ\u200e · @ $350.00",
       "ORD-20260908-001",
     ]);
   });
@@ -173,7 +184,7 @@ describe("Receipt — printed in the active language (NEX-64)", () => {
     expect(isolated(container)).toContain("+961 70 000 000");
     expect(valueOf(r.cashier)).toBe("Maya");
     expect(valueOf(r.total)).toBe("$609.76");
-    expect(sheet).toHaveTextContent("21K · 5.000g");
+    expect(sheet).toHaveTextContent("21K · 5.000غ");
     expect(screen.getByText("Old bracelet, tested on the stone")).toBeInTheDocument();
     for (const absent of [ar.checkout.payment, ar.checkout.vatLine(11), r.lbpEquiv]) expect(screen.queryByText(absent), absent).toBeNull();
     expect(englishLeft(sheet, DATA)).toEqual([]);

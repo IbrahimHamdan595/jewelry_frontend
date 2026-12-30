@@ -7,7 +7,6 @@
  * stale cart cannot leak into the next shift. Cleared on checkout (`clear()`)
  * and on logout.
  */
-import type { PaymentMethod } from "@/types/api";
 import type { CartItem } from "@/hooks/useCart";
 import { toFiniteNumber } from "@/lib/utils";
 
@@ -15,7 +14,6 @@ export const CART_STORAGE_KEY = "mz_cart";
 
 export interface StoredCart {
   items: CartItem[];
-  paymentMethod: PaymentMethod;
   discountPercent: number;
 }
 
@@ -51,7 +49,6 @@ export function readStoredCart(): StoredCart | null {
     }
     return {
       items: items as CartItem[],
-      paymentMethod: parsed.paymentMethod ?? "CASH",
       discountPercent: typeof parsed.discountPercent === "number" ? parsed.discountPercent : 0,
     };
   } catch {

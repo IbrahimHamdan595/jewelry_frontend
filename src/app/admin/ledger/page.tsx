@@ -15,29 +15,37 @@ import type {
   ReconcileResponse,
 } from "@/types/api";
 
-// Useful filter presets — admin can also free-type
-const EVENT_PRESETS = [
-  "LOT_CREATED", "LOT_CONSUMED", "LOT_DEPLETED",
-  "MANUAL_ADJUSTMENT", "PRODUCT_STATUS_CHANGED", "PRODUCT_STOCK_ADJUSTED",
-  "COIN_TYPE_CREATED", "COIN_TYPE_UPDATED", "COIN_STOCK_ADJUSTED",
-  "OUNCE_TYPE_CREATED", "OUNCE_TYPE_UPDATED", "OUNCE_STOCK_ADJUSTED",
-  "BUYBACK_PURE_GOLD", "BUYBACK_COIN", "BUYBACK_OUNCE", "BUYBACK_USED_PRODUCT",
-  "SALE_PRODUCT", "SALE_COIN", "SALE_OUNCE", "ORDER_VOID",
-  "SALE_ON_STALE_RATE_ACK",
-  "SUPPLIER_CREATED", "SUPPLIER_UPDATED", "SUPPLIER_PURCHASE",
-  "SUPPLIER_PAYMENT_CASH", "SUPPLIER_PAYMENT_GOLD", "SUPPLIER_BALANCE_CHANGED",
-  "MELT", "MELT_UNDONE", "POLISH",
-  "STOCK_TAKE_STARTED", "STOCK_TAKE_SUBMITTED", "STOCK_TAKE_LINE_APPROVED", "STOCK_TAKE_LINE_REJECTED", "STOCK_TAKE_CLOSED",
-];
+type LedgerText = ReturnType<typeof useLang>["t"]["inventoryLedger"];
 
-// A database table name: a machine identifier, shown as-is in both languages.
-const BALANCES_TABLE = "supplier_balances";
+// Ids live under "technical details"; the readable list leaves them out.
+const ID_KEY = /(_id|_by)$/;
+const KARAT = /^K(18|21|22|24)$/;
 
-const REF_TYPES = [
-  "gold_lot", "coin_type", "ounce_type", "walkin_buyback", "order",
-  "category", "product", "supplier", "supplier_purchase", "supplier_payment", "supplier_balance",
-  "stock_take", "stock_take_line",
-];
+/** One payload value in words: karats as "21K", known codes translated, nested maps as "21K: 30.000". */
+function show(v: unknown, l: LedgerText): string {
+  if (v === null || v === undefined || v === "") return "—";
+  if (typeof v === "boolean") return v ? l.yes : l.no;
+  if (Array.isArray(v)) return v.map((x) => show(x, l)).join(" · ");
+  if (typeof v === "object") {
+    return Object.entries(v).map(([k, x]) => `${l.fields[k] ?? show(k, l)}: ${show(x, l)}`).join(" · ");
+  }
+  const text = String(v);
+  if (KARAT.test(text)) return text.replace(KARAT, "$1K");
+  return l.values[text] ?? l.refTypes[text] ?? l.events[text] ?? text;
+}
+
+const isChange = (v: unknown): v is { from: unknown; to: unknown } => typeof v === "object" && v !== null && "from" in v && "to" in v;
+
+/** The payload as label/value rows; an edit's diff becomes one "before → after" row per field. */
+function payloadRows(payload: Record<string, unknown>, l: LedgerText): [string, string][] {
+  const label = (k: string) => l.fields[k] ?? k.replaceAll("_", " ");
+  return Object.entries(payload).flatMap(([k, v]): [string, string][] => {
+    if (k === "diff" && typeof v === "object" && v !== null) {
+      return Object.entries(v).map(([f, c]) => [label(f), isChange(c) ? `${show(c.from, l)} → ${show(c.to, l)}` : show(c, l)]);
+    }
+    return ID_KEY.test(k) ? [] : [[label(k), show(v, l)]];
+  });
+}
 
 export default function LedgerPage() {
   return (
@@ -78,9 +86,6 @@ function ReconcilePanel() {
   }
 
   const drifts = result?.supplier_balance_drifts ?? [];
-  // The sentence carries a "{table}" token so each language can place the
-  // table name where its word order needs it.
-  const [helpBefore, helpAfter = ""] = l.reconcileHelp.split("{table}");
 
   return (
     <div className="bg-white border border-gray-100 shadow-sm rounded-lg p-5 space-y-3">
@@ -88,7 +93,7 @@ function ReconcilePanel() {
         <div>
           <div className="text-sm font-semibold text-gray-700">{l.reconcileTitle}</div>
           <div className="text-xs text-gray-500 mt-1 max-w-xl">
-            {helpBefore}<span className="font-mono">{BALANCES_TABLE}</span>{helpAfter}
+            {l.reconcileHelp}
           </div>
         </div>
         <div className="flex items-center gap-3 shrink-0">
@@ -211,25 +216,19 @@ function LedgerBrowser() {
       </div>
 
       <div className="bg-white border border-gray-100 rounded-lg p-3 shadow-sm grid grid-cols-3 gap-3">
-        {/* Inputs live inside their labels: a click on the text focuses the
-            field and a screen reader announces it by name, with no ids. The
-            datalist stays outside its label so the presets are not read as
-            part of the field's name. */}
-        <div>
-          <label className="block">
-            <span className="block text-[10px] text-gray-400 uppercase tracking-widest mb-1">{l.eventType}</span>
-            <input
-              list="event-presets"
-              value={eventType}
-              onChange={(e) => { setEventType(e.target.value); setPage(1); }}
-              placeholder={l.any}
-              className="w-full border border-gray-200 rounded px-2 py-1.5 text-xs font-mono focus:outline-none focus:border-gold"
-            />
-          </label>
-          <datalist id="event-presets">
-            {EVENT_PRESETS.map((p) => <option key={p} value={p} aria-label={p} />)}
-          </datalist>
-        </div>
+        {/* Fields live inside their labels: a click on the text focuses the
+            field and a screen reader announces it by name, with no ids. */}
+        <label className="block">
+          <span className="block text-[10px] text-gray-400 uppercase tracking-widest mb-1">{l.eventType}</span>
+          <select
+            value={eventType}
+            onChange={(e) => { setEventType(e.target.value); setPage(1); }}
+            className="w-full border border-gray-200 rounded px-2 py-1.5 text-xs focus:outline-none focus:border-gold"
+          >
+            <option value="">{l.any}</option>
+            {Object.entries(l.events).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+          </select>
+        </label>
         <label className="block">
           <span className="block text-[10px] text-gray-400 uppercase tracking-widest mb-1">{l.refType}</span>
           <select
@@ -238,7 +237,7 @@ function LedgerBrowser() {
             className="w-full border border-gray-200 rounded px-2 py-1.5 text-xs focus:outline-none focus:border-gold"
           >
             <option value="">{l.any}</option>
-            {REF_TYPES.map((refTypeCode) => <option key={refTypeCode} value={refTypeCode}>{refTypeCode}</option>)}
+            {Object.entries(l.refTypes).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
         </label>
         <label className="block">
@@ -308,6 +307,8 @@ function LedgerBrowser() {
 
 function LedgerRow({ entry }: { entry: LedgerEntry }) {
   const { formatDateTime } = useFormat();
+  const l = useLang().t.inventoryLedger;
+  const rows = payloadRows(entry.payload, l);
   const [expanded, setExpanded] = useState(false);
   return (
     <>
@@ -320,25 +321,41 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
           )}
         </td>
         <td className="px-4 py-3">
-          <EventBadge event={entry.event_type} />
+          <EventBadge event={entry.event_type} name={l.events[entry.event_type]} />
         </td>
-        <td className="px-4 py-3 font-mono text-xs">
-          <span className="text-gray-500">{entry.ref_type}</span>
+        <td className="px-4 py-3 text-xs">
+          <span className="text-gray-500">{l.refTypes[entry.ref_type] ?? entry.ref_type}</span>
           <span className="text-gray-300 mx-1">·</span>
-          <span className="text-gray-700">{entry.ref_id.slice(0, 12)}…</span>
+          {entry.ref_label
+            ? <span className="text-gray-800">{entry.ref_label}</span>
+            : <span className="text-gray-700 font-mono">{entry.ref_id.slice(0, 12)}…</span>}
         </td>
-        <td className="px-4 py-3 font-mono text-xs text-gray-500">
-          {entry.actor_user_id.slice(0, 8)}…
+        <td className="px-4 py-3 text-xs text-gray-600">
+          {entry.actor_name ?? <span className="font-mono">{entry.actor_user_id.slice(0, 8)}…</span>}
         </td>
         <td className="px-4 py-3 text-xs text-gray-500">{formatDateTime(entry.occurred_at)}</td>
       </tr>
       {expanded && (
         <tr className="bg-gray-50/60">
           <td aria-hidden="true" />
-          <td colSpan={4} className="px-4 py-3">
-            <pre className="text-[11px] font-mono text-gray-700 bg-white border border-gray-100 rounded p-3 overflow-x-auto">
-              {JSON.stringify(entry.payload, null, 2)}
-            </pre>
+          <td colSpan={4} className="px-4 py-3 space-y-2">
+            {rows.length > 0 && (
+              <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-xs bg-white border border-gray-100 rounded p-3">
+                {rows.map(([label, value], i) => (
+                  <div key={i} className="contents">
+                    <dt className="text-gray-500">{label}</dt>
+                    <dd className="text-gray-800 break-words">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {/* The record as stored, ids included, for whoever needs to trace it. */}
+            <details className="text-xs text-gray-500">
+              <summary className="cursor-pointer select-none">{l.technicalDetails}</summary>
+              <pre dir="ltr" className="mt-2 text-[11px] font-mono text-gray-700 bg-white border border-gray-100 rounded p-3 overflow-x-auto">
+                {JSON.stringify({ ref_type: entry.ref_type, ref_id: entry.ref_id, actor_user_id: entry.actor_user_id, payload: entry.payload }, null, 2)}
+              </pre>
+            </details>
           </td>
         </tr>
       )}
@@ -346,7 +363,7 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
   );
 }
 
-function EventBadge({ event }: { event: string }) {
+function EventBadge({ event, name }: { event: string; name?: string }) {
   let color = "bg-gray-100 text-gray-700";
   if (event.startsWith("LOT_")) color = "bg-gold/10 text-gold";
   // Before the SALE_ prefix branch, which would otherwise swallow it and paint
@@ -361,8 +378,8 @@ function EventBadge({ event }: { event: string }) {
   else if (event.startsWith("COIN_") || event.startsWith("OUNCE_")) color = "bg-indigo-50 text-indigo-700";
 
   return (
-    <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-mono ${color}`}>
-      {event}
+    <span className={`inline-block px-2 py-0.5 rounded text-[11px] ${name ? "" : "font-mono"} ${color}`}>
+      {name ?? event}
     </span>
   );
 }

@@ -4,6 +4,8 @@ import SupplierDetailPage from "@/app/admin/suppliers/[id]/page";
 import { LanguageProvider } from "@/context/LanguageContext";
 import en from "@/i18n/en";
 import ar from "@/i18n/ar";
+import { localeFor } from "@/lib/lang-cookie";
+import { formatDate } from "@/lib/utils";
 
 vi.mock("next/navigation", () => ({ useParams: () => ({ id: "s1" }) }));
 const swr = vi.hoisted(() => ({ byKey: {} as Record<string, unknown> }));
@@ -40,13 +42,16 @@ const detail = {
 };
 const lots = {
   items: [
-    { id: LOT_ID, karat: "K21", weight_grams: 50, weight_remaining_grams: 30.25, source: "SUPPLIER", is_depleted: false },
-    { id: SECOND_LOT_ID, karat: "K21", weight_grams: 20, weight_remaining_grams: 8, source: "MELT", is_depleted: false },
+    { id: LOT_ID, karat: "K21", weight_grams: 50, weight_remaining_grams: 30.25, source: "SUPPLIER", acquired_at: "2026-03-12T10:00:00Z", label: null, is_depleted: false },
+    { id: SECOND_LOT_ID, karat: "K21", weight_grams: 20, weight_remaining_grams: 8, source: "MELT", acquired_at: "2026-04-02T10:00:00Z", label: "Safe box 2", is_depleted: false },
   ],
   total: 2, page: 1, page_size: 100,
 };
 /** A lot as the dialog shows it. */
-const shown = (id: string) => `${id.slice(0, 12)}…`;
+const ARABIC_DAY = formatDate("2026-03-12T10:00:00Z", localeFor("ar"));
+// how the dialog names each lot: the unnamed one by source and day, the other by its name
+const shown = (id: string, lang: "en" | "ar" = "en") =>
+  id === LOT_ID ? `${(lang === "en" ? en : ar).lots.sources.SUPPLIER} · ${lang === "en" ? "12 Mar 2026" : ARABIC_DAY}` : "Safe box 2";
 
 /** Every string a user can see or hear: text nodes plus placeholder / title / aria-label. */
 function uiStrings(root: HTMLElement): string[] {
@@ -71,12 +76,12 @@ function physicalClasses(root: HTMLElement): string[] {
     .filter((classes) => /(^|\s)(text-(left|right)|-?m[lr]-\S+|p[lr]-\S+)(\s|$)/.test(classes));
 }
 
-// Left as-is on purpose: values that come from the database, and lot ids.
+// Left as-is on purpose: values that come from the database (a lot's name too), and lot ids.
 const DATA = [
   detail.supplier.name, detail.supplier.contact_name, detail.supplier.email, detail.supplier.address,
   detail.supplier.payment_terms, detail.supplier.notes,
   PURCHASE_NOTE, PAYMENT_NOTE,
-  LOT_ID.slice(0, 12), SECOND_LOT_ID.slice(0, 12), SOURCE_LOT_ID.slice(0, 8),
+  "Safe box 2", SOURCE_LOT_ID.slice(0, 8),
 ];
 
 function renderPage(lang: "en" | "ar") {
@@ -210,12 +215,13 @@ describe("supplier detail labels and i18n (NEX-64)", () => {
     expect(within(karat).getByRole("option", { name: s.karatOwed("K21", "12.500") })).toBeEnabled();
     expect(within(karat).getByRole("option", { name: s.karatNoneOwed("K18") })).toBeDisabled();
 
-    // The lot's id and remaining weight are the checkbox's label.
+    // The lot's name (or its source and day) and remaining weight are the checkbox's label; never its id.
     const [checkbox, secondCheckbox] = screen.getAllByRole("checkbox");
     const lotLabel = checkbox.closest("label") as HTMLLabelElement;
     expect(lotLabel.control).toBe(checkbox);
-    expect(lotLabel).toHaveTextContent(LOT_ID.slice(0, 12));
-    expect(lotLabel).toHaveTextContent(`${s.lotRemaining("30.250")} · SUPPLIER`);
+    expect(lotLabel).toHaveTextContent(`${shown(LOT_ID)}${s.lotRemaining("30.250")}`);
+    expect(lotLabel).not.toHaveTextContent(LOT_ID.slice(0, 8));
+    expect(secondCheckbox.closest("label")).toHaveTextContent(`Safe box 2${s.lotRemaining("8.000")}`);
 
     fireEvent.click(lotLabel);
     expect(checkbox).toBeChecked();
@@ -247,11 +253,11 @@ describe("supplier detail labels and i18n (NEX-64)", () => {
 
     const [checkbox, secondCheckbox] = screen.getAllByRole("checkbox");
     // The lot's source is an enum from the API: shown through the dictionary.
-    expect(checkbox.closest("label")).toHaveTextContent(`${s.lotRemaining("30.250")} · ${s.lotSource.SUPPLIER}`);
-    expect(secondCheckbox.closest("label")).toHaveTextContent(`${s.lotRemaining("8.000")} · ${s.lotSource.MELT}`);
+    expect(checkbox.closest("label")).toHaveTextContent(`${shown(LOT_ID, "ar")}${s.lotRemaining("30.250")}`);
+    expect(secondCheckbox.closest("label")).toHaveTextContent(`Safe box 2${s.lotRemaining("8.000")}`);
     fireEvent.click(checkbox);
     fireEvent.click(secondCheckbox);
-    expect(screen.getByLabelText(s.gramsFromLot(shown(LOT_ID)))).toHaveAttribute("placeholder", s.gramsPlaceholder);
+    expect(screen.getByLabelText(s.gramsFromLot(shown(LOT_ID, "ar")))).toHaveAttribute("placeholder", s.gramsPlaceholder);
     expect(screen.getByLabelText(s.gramsFromLot(shown(SECOND_LOT_ID)))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: s.payGold("0.000", "K21") })).toBeDisabled();
     expect(englishLeft(container, DATA)).toEqual([]);

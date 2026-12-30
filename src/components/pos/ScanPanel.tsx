@@ -85,6 +85,7 @@ export function ScanPanel({ onScan, scanError, scanErrorReason = "not-found" }: 
             <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-pos-gray/60 pointer-events-none" />
             <Input
               dark
+              data-scan-input
               value={manual}
               onChange={(e) => setManual(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleManual()}

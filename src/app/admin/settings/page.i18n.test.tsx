@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import SettingsPage from "@/app/admin/settings/page";
 import { LanguageProvider } from "@/context/LanguageContext";
 import en from "@/i18n/en";
@@ -137,7 +137,7 @@ describe("settings — every field is labelled (NEX-64)", () => {
     expect(api.patch.mock.calls[0][1]).toEqual({ ...SETTINGS, store_name: "Fawaz El Namel & Sons" });
   });
 
-  it("adding a cashier posts what was typed", async () => {
+  it("adding a staff member posts what was typed, as a cashier unless told otherwise", async () => {
     renderPage("en");
     const s = en.settings;
     openTab(s.tabStaff);
@@ -146,7 +146,43 @@ describe("settings — every field is labelled (NEX-64)", () => {
     fireEvent.change(screen.getByLabelText(s.staffFields.email), { target: { value: "lina@fawazelnamel.com" } });
     fireEvent.change(screen.getByLabelText(s.staffFields.password), { target: { value: "s3cret-pass" } });
     fireEvent.click(screen.getByRole("button", { name: en.common.save }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/staff", { name: "Lina", email: "lina@fawazelnamel.com", password: "s3cret-pass" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: en.confirm.addStaffConfirm }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/staff", { name: "Lina", email: "lina@fawazelnamel.com", password: "s3cret-pass", role: "CASHIER" }));
+  });
+
+  it("moving someone between the till and the showroom asks first, and says they will be signed out", async () => {
+    renderPage("en");
+    const s = en.settings;
+    openTab(s.tabStaff);
+    fireEvent.change(screen.getByLabelText(`${s.staffRole}: Maya`), { target: { value: "SALES" } });
+    const dialog = screen.getByRole("alertdialog", { name: en.confirm.roleTitle });
+    expect(dialog).toHaveTextContent(en.confirm.roleMessage("Maya", s.staffRoles.SALES));
+    expect(api.patch).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: en.confirm.roleConfirm }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/staff/s1", { role: "SALES" }));
+  });
+
+  it("saying no to a role change sends nothing", () => {
+    renderPage("en");
+    openTab(en.settings.tabStaff);
+    fireEvent.change(screen.getByLabelText(`${en.settings.staffRole}: Maya`), { target: { value: "SALES" } });
+    fireEvent.click(screen.getByRole("button", { name: en.confirm.keep }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(api.patch).not.toHaveBeenCalledWith("/staff/s1", expect.anything());
+  });
+
+  it("showroom staff are added with the SALES role", async () => {
+    renderPage("en");
+    const s = en.settings;
+    openTab(s.tabStaff);
+    openTab(s.addCashier);
+    fireEvent.change(screen.getByLabelText(s.staffFields.name), { target: { value: "Sami" } });
+    fireEvent.change(screen.getByLabelText(s.staffFields.email), { target: { value: "sami@fawazelnamel.com" } });
+    fireEvent.change(screen.getByLabelText(s.staffFields.password), { target: { value: "s3cret-pass" } });
+    fireEvent.change(screen.getByLabelText(s.staffRole), { target: { value: "SALES" } });
+    fireEvent.click(screen.getByRole("button", { name: en.common.save }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: en.confirm.addStaffConfirm }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/staff", { name: "Sami", email: "sami@fawazelnamel.com", password: "s3cret-pass", role: "SALES" }));
   });
 });
 

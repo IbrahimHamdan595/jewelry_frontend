@@ -1,7 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
 import { canAccess } from "@/lib/access";
-import { getStoredUser } from "@/lib/auth";
+import { useStoredUser } from "@/hooks/useStoredUser";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { api } from "@/lib/api-client";
 import { useLang } from "@/context/LanguageContext";
@@ -26,8 +25,7 @@ export function GoldRateCard({ compact = false }: { compact?: boolean }) {
   const { rate, refresh, error, isValidating } = useGoldRate();
   const { t } = useLang();
   // the server re-pull is admin-only (403 for anyone else), so only an admin is offered it; hidden until the user is read
-  const [user, setUser] = useState<ReturnType<typeof getStoredUser>>(null);
-  useEffect(() => { setUser(getStoredUser()); }, []);
+  const user = useStoredUser();
   const canRefresh = !!user && canAccess(user.role, "/admin");
 
   if (!rate) {

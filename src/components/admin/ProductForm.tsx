@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { ImagePlus, Star, Trash2, Loader2 } from "lucide-react";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { apiFetcher, uploadFile, errorMessage } from "@/lib/api-client";
-import { calculatePrice, formatUSD, karatMarkups, KARAT_LABEL, toFiniteNumber } from "@/lib/utils";
+import { calculatePrice, formatUSD, karatMarkups, KARAT_LABEL, KARATS, toFiniteNumber } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
 import type { Category, Product, Settings } from "@/types/api";
 
@@ -61,6 +61,15 @@ function hasStones(product: Product): boolean {
   );
 }
 
+/** Red border on a field the form refused; the usual grey otherwise. */
+function inputClass(invalid: boolean): string {
+  return `w-full border ${invalid ? "border-red-500" : "border-gray-200"} rounded px-3 py-2.5 text-sm focus:outline-none ${invalid ? "focus:border-red-500" : "focus:border-gold"}`;
+}
+
+function FieldError({ show, text }: { show: boolean; text: string }) {
+  return show ? <span role="alert" className="block text-red-500 text-xs mt-1">{text}</span> : null;
+}
+
 export function ProductForm({ initial, onSave }: Props) {
   const { t } = useLang();
   const p = t.products;
@@ -78,8 +87,9 @@ export function ProductForm({ initial, onSave }: Props) {
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [submitError, setSubmitError] = useState("");
 
-  const { register, handleSubmit, control, setValue, formState: { isSubmitting } } = useForm<FormValues>({
+  const { register, handleSubmit, control, setValue, formState: { isSubmitting, errors } } = useForm<FormValues>({
     defaultValues: initial
       ? {
           name_en: initial.name_en,
@@ -187,10 +197,12 @@ export function ProductForm({ initial, onSave }: Props) {
   return (
     <div className="grid grid-cols-5 gap-6">
       <form
-        onSubmit={handleSubmit((data) => {
+        onSubmit={handleSubmit(async (data) => {
           const hasStones = data.has_stones;
           const { on_hand_qty, ...rest } = data;
-          return onSave({
+          setSubmitError("");
+          try {
+          await onSave({
             ...rest,
             // Empty min-stock field arrives as NaN — normalize to null (no alert).
             min_stock_qty:
@@ -209,6 +221,9 @@ export function ProductForm({ initial, onSave }: Props) {
             stone_note: hasStones ? (data.stone_note || null as any) : (null as any),
             photos,
           });
+          } catch (err) {
+            setSubmitError(errorMessage(err, p.saveFailed));
+          }
         })}
         className="col-span-3 space-y-5"
       >
@@ -225,7 +240,8 @@ export function ProductForm({ initial, onSave }: Props) {
         <div className="grid grid-cols-2 gap-4">
           <label className="block">
             <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{t.common.nameEn}</span>
-            <input {...register("name_en", { required: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />
+            <input {...register("name_en", { validate: (v) => v.trim() !== "" })} aria-invalid={!!errors.name_en} className={inputClass(!!errors.name_en)} />
+            <FieldError show={!!errors.name_en} text={t.common.required} />
           </label>
           <label className="block">
             <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{t.common.nameAr}</span>
@@ -237,13 +253,14 @@ export function ProductForm({ initial, onSave }: Props) {
           <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.category}</span>
           {categories?.length ? (
             <select
-              {...register("category_id")}
+              {...register("category_id", { required: true })}
+              aria-invalid={!!errors.category_id}
               onChange={(e) => {
                 const cat = categories.find((c) => c.id === e.target.value);
                 setValue("category_id", e.target.value);
                 setValue("category", cat?.name_en ?? "");
               }}
-              className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold bg-white"
+              className={`${inputClass(!!errors.category_id)} bg-white`}
             >
               <option value="">{p.selectCategory}</option>
               {categories.map((c) => (
@@ -251,15 +268,16 @@ export function ProductForm({ initial, onSave }: Props) {
               ))}
             </select>
           ) : (
-            <input {...register("category", { required: true })} placeholder={p.categoryPlaceholder} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />
+            <input {...register("category", { validate: (v) => v.trim() !== "" })} aria-invalid={!!errors.category} placeholder={p.categoryPlaceholder} className={inputClass(!!errors.category)} />
           )}
           <input type="hidden" {...register("category")} />
+          <FieldError show={!!errors.category_id || !!errors.category} text={t.common.required} />
         </label>
 
         <fieldset className="m-0 min-w-0 border-0 p-0">
           <legend className="block text-xs text-gray-400 uppercase tracking-widest mb-2">{p.karat}</legend>
           <div className="flex gap-2">
-            {["K18", "K21", "K24"].map((k) => (
+            {KARATS.map((k) => (
               <label key={k} className="flex-1">
                 <input type="radio" value={k} {...register("karat")} className="sr-only" />
                 <span className={`block text-center py-2.5 rounded border cursor-pointer text-sm font-medium transition-colors ${watched.karat === k ? "border-gold bg-gold-light text-gold-dark" : "border-gray-200 hover:border-gray-300"}`}>
@@ -273,15 +291,18 @@ export function ProductForm({ initial, onSave }: Props) {
         <div className="grid grid-cols-3 gap-4">
           <label className="block">
             <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.weightGrams}</span>
-            <input type="number" step="0.001" {...register("weight_grams", { valueAsNumber: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />
+            <input type="number" step="0.001" {...register("weight_grams", { valueAsNumber: true, validate: (v) => v > 0 })} aria-invalid={!!errors.weight_grams} className={inputClass(!!errors.weight_grams)} />
+            <FieldError show={!!errors.weight_grams} text={t.common.required} />
           </label>
           <label className="block">
             <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.marginPct}</span>
-            <input type="number" step="0.01" {...register("margin_percent", { valueAsNumber: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />
+            <input type="number" step="0.01" {...register("margin_percent", { valueAsNumber: true, validate: (v) => v >= 0 })} aria-invalid={!!errors.margin_percent} className={inputClass(!!errors.margin_percent)} />
+            <FieldError show={!!errors.margin_percent} text={t.common.required} />
           </label>
           <label className="block">
             <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{p.makingUsd}</span>
-            <input type="number" step="0.01" {...register("making_charge", { valueAsNumber: true })} className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold" />
+            <input type="number" step="0.01" {...register("making_charge", { valueAsNumber: true, validate: (v) => v >= 0 })} aria-invalid={!!errors.making_charge} className={inputClass(!!errors.making_charge)} />
+            <FieldError show={!!errors.making_charge} text={t.common.required} />
           </label>
         </div>
 
@@ -423,6 +444,7 @@ export function ProductForm({ initial, onSave }: Props) {
           )}
         </div>
 
+        {submitError && <p role="alert" className="text-red-500 text-sm">{submitError}</p>}
         <div className="flex gap-3 pt-2">
           <button type="submit" disabled={isSubmitting || uploading} className="bg-gold hover:bg-gold-dark text-white px-6 py-2.5 rounded text-sm font-medium disabled:opacity-60 transition-colors">
             {isSubmitting ? p.saving : p.saveProduct}

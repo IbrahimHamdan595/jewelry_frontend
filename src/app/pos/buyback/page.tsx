@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { LogOut, Coins, Layers, Recycle, Sparkles, Scale } from "lucide-react";
@@ -9,11 +9,13 @@ import { PosModeTabs } from "@/components/pos/PosModeTabs";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { api, apiFetcher, errorMessage, staleRateError } from "@/lib/api-client";
 import { ErrorState } from "@/components/ui/error-state";
-import { formatDecimal, formatRate, formatUSD, MISSING_AMOUNT, toFiniteNumber } from "@/lib/utils";
-import { logout, getStoredUser } from "@/lib/auth";
+import { formatDecimal, formatGrams, formatRate, formatUSD, KARATS, MISSING_AMOUNT, toFiniteNumber } from "@/lib/utils";
+import { logout } from "@/lib/auth";
+import { useStoredUser } from "@/hooks/useStoredUser";
 import { useStaleRateGuard } from "@/hooks/useStaleRateGuard";
 import { useLang } from "@/context/LanguageContext";
 import { StaleRateAckNotice } from "@/components/shared/StaleRateAckNotice";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import type {
   BuybackKind,
   Karat,
@@ -21,7 +23,6 @@ import type {
   UnitTypeListResponse,
 } from "@/types/api";
 
-const KARATS: Karat[] = ["K18", "K21", "K22", "K24"];
 
 interface QuoteOut {
   rate_24k: string | number;
@@ -30,8 +31,9 @@ interface QuoteOut {
   karat: string;
   purity_rate: string | number;
   weight_grams: string | number;
-  margin_mode: string;
-  margin_value: string | number;
+  // null for the counter: the margin is confidential
+  margin_mode: string | null;
+  margin_value: string | number | null;
   effective_rate_per_gram: string | number;
   buy_price: string | number;
 }
@@ -47,12 +49,7 @@ const KIND_OPTIONS: { value: BuybackKind; icon: typeof Recycle }[] = [
 export default function BuybackPage() {
   const router = useRouter();
   const { t } = useLang();
-  const [user, setUser] = useState<ReturnType<typeof getStoredUser>>(null);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setUser(getStoredUser());
-    setMounted(true);
-  }, []);
+  const user = useStoredUser();
 
   const [kind, setKind] = useState<BuybackKind>("PURE_GOLD");
 
@@ -74,7 +71,7 @@ export default function BuybackPage() {
         <div className="ms-auto flex items-center gap-5 shrink-0">
           <div className="hidden md:flex flex-col items-end">
             <TodayInBeirut className="text-pos-gray text-[10px] uppercase tracking-widest" />
-            {mounted && user && (
+            {user && (
               <span className="text-pos-cream text-xs mt-0.5">{user.name}</span>
             )}
           </div>
@@ -191,6 +188,7 @@ function PureGoldForm() {
   const [priceMode, setPriceMode] = useState<"FORMULA" | "MANUAL">("FORMULA");
   const [manualPrice, setManualPrice] = useState("");
   const [notes, setNotes] = useState("");
+  const [lotLabel, setLotLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const guard = useStaleRateGuard();
@@ -216,6 +214,7 @@ function PureGoldForm() {
         karat,
         weight_grams: weight,
         notes: notes || null,
+        lot_label: lotLabel || null,
       };
       if (priceMode === "MANUAL") {
         body.manual_price = manualPrice;
@@ -282,6 +281,16 @@ function PureGoldForm() {
         </Field>
       )}
 
+      <Field label={t.lots.lotName}>
+        <input
+          value={lotLabel}
+          maxLength={80}
+          placeholder={t.lots.lotNamePlaceholder}
+          onChange={(e) => setLotLabel(e.target.value)}
+          className="w-full bg-white/5 border border-white/10 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
+        />
+      </Field>
+
       <Field label={t.posBuyback.notesOptional}>
         <input
           value={notes}
@@ -303,8 +312,10 @@ function PureGoldForm() {
       <SubmitButton
         label={t.posBuyback.record}
         onClick={submit}
-        disabled={submitting || !weight || (priceMode === "MANUAL" && !manualPrice) || guard.blocked}
+        disabled={submitting || !weight || (priceMode === "MANUAL" && !manualPrice) || (priceMode === "FORMULA" && !quote) || guard.blocked}
         submitting={submitting}
+        sellerName={seller.sellerName}
+        amount={formatUSD(priceMode === "MANUAL" ? manualPrice : quote?.buy_price)}
       />
     </div>
   );
@@ -338,7 +349,8 @@ function UnitForm({ kind }: { kind: "COIN" | "OUNCE" }) {
       : null;
   const { data: perUnitQuote, error: perUnitQuoteError, isValidating: perUnitQuoteValidating, mutate: mutatePerUnitQuote } = useSWR<QuoteOut>(quoteKey, apiFetcher);
 
-  const quantity = Math.max(1, Number(qty) || 1);
+  // whole pieces only: the backend takes an integer, and the row below shows the count that is sent
+  const quantity = Math.max(1, Math.floor(Number(qty)) || 1);
   // A quote whose price cannot be read has no total: a dash, not $0.00 × quantity.
   const unitBuyPrice = toFiniteNumber(perUnitQuote?.buy_price);
   const totalQuote = unitBuyPrice !== null ? unitBuyPrice * quantity : null;
@@ -348,10 +360,7 @@ function UnitForm({ kind }: { kind: "COIN" | "OUNCE" }) {
       setError(t.posBuyback.sellerRequired);
       return;
     }
-    if (!typeId) {
-      setError(`Pick a ${kind.toLowerCase()} type.`);
-      return;
-    }
+    if (!typeId) return; // the button is disabled until a type is picked
     setError(null);
     setSubmitting(true);
     try {
@@ -394,7 +403,7 @@ function UnitForm({ kind }: { kind: "COIN" | "OUNCE" }) {
           {types?.items.map((u) => (
             <option key={u.id} value={u.id}>
               {/* A data line — code, karat, weight, name: the unit symbol stays with its number */}
-              {u.code} · {u.karat} · {`${Number(u.weight_grams).toFixed(3)}g`} · {u.name_en}
+              {u.code} · {u.karat} · {`${formatGrams(u.weight_grams)}g`} · {u.name_en}
             </option>
           ))}
         </select>
@@ -405,6 +414,7 @@ function UnitForm({ kind }: { kind: "COIN" | "OUNCE" }) {
           type="number"
           min={1}
           max={100}
+          step={1}
           value={qty}
           onChange={(e) => setQty(e.target.value)}
           className="w-32 bg-white/5 border border-white/10 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
@@ -473,8 +483,10 @@ function UnitForm({ kind }: { kind: "COIN" | "OUNCE" }) {
       <SubmitButton
         label={t.posBuyback.record}
         onClick={submit}
-        disabled={submitting || !typeId || (priceMode === "MANUAL" && !manualPrice) || guard.blocked}
+        disabled={submitting || !typeId || (priceMode === "MANUAL" && !manualPrice) || (priceMode === "FORMULA" && !perUnitQuote) || guard.blocked}
         submitting={submitting}
+        sellerName={seller.sellerName}
+        amount={formatUSD(priceMode === "MANUAL" ? manualPrice : totalQuote)}
       />
     </div>
   );
@@ -584,6 +596,8 @@ function UsedProductForm() {
         onClick={submit}
         disabled={submitting || !weight || !manualPrice || guard.blocked}
         submitting={submitting}
+        sellerName={seller.sellerName}
+        amount={formatUSD(manualPrice)}
       />
     </div>
   );
@@ -617,6 +631,9 @@ function PriceModeToggle({
 
 function QuoteCard({ quote }: { quote: QuoteOut }) {
   const { t } = useLang();
+  const role = useStoredUser()?.role;
+  // Hidden until the role is known, as well as from the counter.
+  const seesMargin = !!role && role !== "CASHIER" && role !== "SALES";
   const perGram = t.products.perGram;
   // The shop's cut: dollars off each gram ("−$2.00/g") or a percentage ("1.50%").
   // A figure that cannot be read is a dash on its own, not "−$—/g".
@@ -631,7 +648,7 @@ function QuoteCard({ quote }: { quote: QuoteOut }) {
     <div className="bg-white/5 border border-white/10 rounded p-4 space-y-1.5 text-xs">
       <Row label={t.posBuyback.spot24k} value={`${formatRate(quote.rate_24k)}${perGram}`} />
       <Row label={t.products.purityRate} value={`${formatRate(quote.purity_rate)}${perGram} (${quote.karat})`} />
-      <Row label={t.posBuyback.buybackMargin} value={margin} />
+      {seesMargin && <Row label={t.posBuyback.buybackMargin} value={margin} />}
       <Row label={t.posBuyback.effective} value={`${formatRate(quote.effective_rate_per_gram)}${perGram}`} />
       <Row
         label={t.posBuyback.paySeller}
@@ -659,22 +676,43 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
+/**
+ * Record button for every buyback form. Money leaves the till, so it asks
+ * first: "Pay $X to <seller>?". With no seller yet it goes straight to the
+ * form's own submit, which says the seller is required.
+ */
 function SubmitButton({
-  label, onClick, disabled, submitting,
+  label, onClick, disabled, submitting, sellerName, amount,
 }: {
   label: string;
   onClick: () => void;
   disabled: boolean;
   submitting: boolean;
+  sellerName: string;
+  /** Formatted amount that will be paid out. */
+  amount: string;
 }) {
   const { t } = useLang();
+  const [asking, setAsking] = useState(false);
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className="w-full px-5 py-3 bg-gold hover:bg-gold-dark text-black text-sm font-semibold rounded disabled:opacity-50 transition-colors"
-    >
-      {submitting ? t.posBuyback.recording : label}
-    </button>
+    <>
+      <button
+        onClick={() => (sellerName.trim() ? setAsking(true) : onClick())}
+        disabled={disabled}
+        className="w-full px-5 py-3 bg-gold hover:bg-gold-dark text-black text-sm font-semibold rounded disabled:opacity-50 transition-colors"
+      >
+        {submitting ? t.posBuyback.recording : label}
+      </button>
+      <ConfirmDialog
+        open={asking}
+        variant="dark"
+        title={t.confirm.buybackTitle}
+        message={t.confirm.buybackMessage(amount, sellerName.trim())}
+        confirmLabel={t.confirm.buybackConfirm}
+        cancelLabel={t.confirm.keep}
+        onConfirm={() => { setAsking(false); onClick(); }}
+        onCancel={() => setAsking(false)}
+      />
+    </>
   );
 }

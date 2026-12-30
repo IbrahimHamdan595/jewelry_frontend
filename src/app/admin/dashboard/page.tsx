@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, ArrowRight } from "lucide-react";
 import { apiFetcher } from "@/lib/api-client";
 import { ErrorState, RefreshFailedNotice } from "@/components/ui/error-state";
-import { formatRate, formatUSD, MISSING_AMOUNT, toFiniteNumber } from "@/lib/utils";
+import { formatGrams, formatRate, formatUSD, MISSING_AMOUNT, toFiniteNumber } from "@/lib/utils";
 import { useFormat } from "@/hooks/useFormat";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { KaratBadge } from "@/components/shared/KaratBadge";
@@ -38,7 +38,9 @@ export default function DashboardPage() {
   const weekDelta = weekRevenue !== null && prevWeekRevenue !== null && prevWeekRevenue > 0
     ? ((weekRevenue - prevWeekRevenue) / prevWeekRevenue * 100).toFixed(1)
     : null;
-  const goldRate24k = toFiniteNumber(data.gold_rate_24k);
+  // The rate the stock value used (an override when one is active); gold_rate_24k is the feed's last rate.
+  const goldRate24k = toFiniteNumber(data.inventory_value.rate_24k);
+  const liveRate24k = toFiniteNumber(data.gold_rate_24k);
   const coinsUsd = toFiniteNumber(data.inventory_value.coins_usd);
   const ouncesUsd = toFiniteNumber(data.inventory_value.ounces_usd);
   const coinsAndOuncesUsd = coinsUsd !== null && ouncesUsd !== null ? coinsUsd + ouncesUsd : null;
@@ -79,6 +81,9 @@ export default function DashboardPage() {
             {goldRate24k ? formatRate(goldRate24k) : MISSING_AMOUNT}
           </div>
           <div className="text-white/40 text-xs mt-1">{t.dashboard.usdPerGram}</div>
+          {goldRate24k && liveRate24k && liveRate24k !== goldRate24k ? (
+            <div className="text-white/60 text-xs mt-1">{t.dashboard.liveRate(formatRate(liveRate24k))}</div>
+          ) : null}
         </div>
       </div>
 
@@ -101,7 +106,7 @@ export default function DashboardPage() {
                 data.gold_weight_sold_today_by_karat.map((r) => (
                   <div key={r.karat} className="flex items-baseline justify-between text-sm">
                     <KaratBadge karat={r.karat} />
-                    <span className="font-semibold text-gray-800">{r.grams.toFixed(3)}<span className="text-xs text-gray-400 ms-0.5">{t.dashboard.grams}</span></span>
+                    <span className="font-semibold text-gray-800">{formatGrams(r.grams)}<span className="text-xs text-gray-400 ms-0.5">{t.dashboard.grams}</span></span>
                   </div>
                 ))}
             </div>
@@ -111,7 +116,7 @@ export default function DashboardPage() {
                 data.gold_weight_sold_week_by_karat.map((r) => (
                   <div key={r.karat} className="flex items-baseline justify-between text-sm">
                     <KaratBadge karat={r.karat} />
-                    <span className="font-semibold text-gray-800">{r.grams.toFixed(3)}<span className="text-xs text-gray-400 ms-0.5">{t.dashboard.grams}</span></span>
+                    <span className="font-semibold text-gray-800">{formatGrams(r.grams)}<span className="text-xs text-gray-400 ms-0.5">{t.dashboard.grams}</span></span>
                   </div>
                 ))}
             </div>
@@ -191,7 +196,7 @@ export default function DashboardPage() {
                       </span>
                       <div className="text-end">
                         <div className="text-sm font-semibold text-gray-800">
-                          {row.grams_remaining.toFixed(3)}
+                          {formatGrams(row.grams_remaining)}
                           <span className="text-xs text-gray-400 ms-1">{t.dashboard.grams}</span>
                         </div>
                         <div className="text-[10px] text-gray-400">
@@ -305,7 +310,7 @@ export default function DashboardPage() {
             <div className="mt-2 space-y-0.5">
               <div className="text-[10px] text-gray-400 uppercase">{t.dashboard.metalOwed}</div>
               {Object.entries(data.payables_aging.metal_owed_by_karat).map(([k, g]) => (
-                <div key={k} className="flex justify-between text-xs"><span className="text-gold">{k}</span><span className="ltr:font-mono"><span className="font-mono">{Number(g).toFixed(3)}</span>{t.dashboard.grams}</span></div>
+                <div key={k} className="flex justify-between text-xs"><span className="text-gold">{k}</span><span className="ltr:font-mono"><span className="font-mono">{formatGrams(g)}</span>{t.dashboard.grams}</span></div>
               ))}
             </div>
           )}

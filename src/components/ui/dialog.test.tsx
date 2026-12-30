@@ -33,6 +33,11 @@ describe("Dialog (NEX-64)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("takes no margin from a spaced column around it, which left a strip above the backdrop", () => {
+    renderOpen();
+    expect(screen.getByRole("dialog").parentElement).toHaveClass("fixed", "inset-0", "!m-0", "z-50");
+  });
+
   it("is a modal dialog named by its title", () => {
     renderOpen();
     const dialog = screen.getByRole("dialog", { name: "Refund item" });

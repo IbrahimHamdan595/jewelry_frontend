@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import BuybackPage from "@/app/pos/buyback/page";
 import { ApiError } from "@/lib/api-client";
 import { LanguageProvider } from "@/context/LanguageContext";
@@ -8,7 +8,12 @@ import ar from "@/i18n/ar";
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }), usePathname: () => "/pos/buyback" }));
-vi.mock("@/lib/auth", () => ({ logout: vi.fn(), getStoredUser: () => null }));
+// Signed in at the till: the header's tabs follow the role, and buybacks are the cashier's.
+const auth = vi.hoisted(() => {
+  const cashier = { id: "u", email: "c@x.y", name: "سامي", role: "CASHIER", is_active: true };
+  return { cashier, admin: { ...cashier, role: "ADMIN" }, stored: cashier as typeof cashier | null };
+});
+vi.mock("@/lib/auth", () => ({ logout: vi.fn(), getStoredUser: () => auth.stored, restoreUser: () => Promise.resolve(auth.cashier) }));
 
 const swr = vi.hoisted(() => ({ byKey: {} as Record<string, unknown> }));
 vi.mock("swr", () => ({
@@ -62,8 +67,23 @@ const physicalClasses = (root: HTMLElement) =>
 
 const controlOf = (labelText: string) => (screen.getByText(labelText).closest("label") as HTMLLabelElement).control;
 
+/** Answer "yes" to the "are you sure?" popup (its second button), in any language. */
+function answerYes() {
+  fireEvent.click(within(screen.getByRole("alertdialog")).getAllByRole("button")[1]);
+}
+
+describe("POS buyback — a tab with a session but no stored user", () => {
+  it("names the user the server gives", async () => {
+    auth.stored = null;
+    renderPage("en");
+    expect(await screen.findByText(auth.cashier.name)).toBeInTheDocument();
+    auth.stored = auth.cashier;
+  });
+});
+
 describe("POS buyback — labels and i18n (NEX-64)", () => {
   beforeEach(() => {
+    auth.stored = auth.cashier;
     nav.push.mockClear();
     api.post.mockReset();
     swr.byKey = { "/gold-price": RATE, "/coins?is_active=true&page_size=200": COINS, [COIN_QUOTE_KEY]: COIN_QUOTE, "/ounces?is_active=true&page_size=200": { items: [], total: 0, page: 1, page_size: 200 } };
@@ -107,15 +127,16 @@ describe("POS buyback — labels and i18n (NEX-64)", () => {
     const b = ar.posBuyback;
     expect(screen.getByText(ar.appName)).toBeInTheDocument();
     expect(screen.getByText(b.title)).toBeInTheDocument();
-    // The header's shared pieces: the Sell / Buy Back tabs and the language switcher.
+    // The header's shared pieces: the Sell / Cashier / Buy Back tabs and the language switcher.
     expect(screen.getByRole("link", { name: ar.orders.tabSell })).toHaveAttribute("href", "/pos");
+    expect(screen.getByRole("link", { name: ar.cashier.title })).toHaveAttribute("href", "/pos/cashier");
     expect(screen.getByRole("link", { name: b.eyebrow })).toHaveAttribute("href", "/pos/buyback");
     expect(screen.getByRole("button", { name: "English" })).toBeInTheDocument();
 
     // Pure gold, with a live quote on screen
     fireEvent.change(screen.getByLabelText(ar.products.weightGrams), { target: { value: "5" } });
     for (const text of [b.sellerName, b.phone, ar.products.karat, b.notesOptional]) expect(screen.getByLabelText(text), text).toBeInTheDocument();
-    for (const text of [b.spot24k, b.buybackMargin, b.paySeller, b.staleQuote]) expect(screen.getByText(text), text).toBeInTheDocument();
+    for (const text of [b.spot24k, b.paySeller, b.staleQuote]) expect(screen.getByText(text), text).toBeInTheDocument();
     expect(screen.getByRole("button", { name: b.record })).toBeInTheDocument();
     expect(englishLeft(container, DATA)).toEqual([]);
 
@@ -154,6 +175,7 @@ describe("POS buyback — labels and i18n (NEX-64)", () => {
   });
 
   it("validation speaks the current language", () => {
+    swr.byKey[QUOTE_KEY] = QUOTE; // a priced form, so Record is live and the missing seller is what stops it
     renderPage("ar");
     fireEvent.change(screen.getByLabelText(ar.products.weightGrams), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: ar.posBuyback.record }));
@@ -186,6 +208,7 @@ describe("POS buyback — language switcher (NEX-64)", () => {
 
 describe("POS buyback — what is sent is unchanged", () => {
   beforeEach(() => {
+    auth.stored = auth.cashier;
     nav.push.mockClear();
     api.post.mockReset();
     api.post.mockResolvedValue({ id: "bb-1" });
@@ -199,14 +222,41 @@ describe("POS buyback — what is sent is unchanged", () => {
     fireEvent.change(screen.getByLabelText(b.phone), { target: { value: "+96170000000" } });
     fireEvent.change(screen.getByLabelText(ar.products.weightGrams), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: b.record }));
+    answerYes();
 
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/pos/buyback-receipt/bb-1"));
     expect(api.post).toHaveBeenCalledWith("/buybacks", {
-      seller_name: "Rima", seller_phone: "+96170000000", kind: "PURE_GOLD", karat: "K21", weight_grams: "5", notes: null, expected_rate: "141.66",
+      seller_name: "Rima", seller_phone: "+96170000000", kind: "PURE_GOLD", karat: "K21", weight_grams: "5", notes: null, lot_label: null, expected_rate: "141.66",
     });
   });
 
-  it("the quote card shows the server's figures untouched", () => {
+  it("the name typed for the new lot is sent as lot_label", async () => {
+    renderPage("ar");
+    const b = ar.posBuyback;
+    fireEvent.change(screen.getByLabelText(b.sellerName), { target: { value: "Rima" } });
+    fireEvent.change(screen.getByLabelText(b.phone), { target: { value: "+96170000000" } });
+    fireEvent.change(screen.getByLabelText(ar.products.weightGrams), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText(ar.lots.lotName), { target: { value: "كسر من ريما" } });
+    fireEvent.click(screen.getByRole("button", { name: b.record }));
+    answerYes();
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/buybacks", expect.objectContaining({ lot_label: "كسر من ريما" })));
+  });
+
+  it.each(["CASHIER", "SALES"])("the shop's margin is not shown to %s, sent or withheld by the server", (role) => {
+    auth.stored = { ...auth.cashier, role };
+    for (const quote of [QUOTE, { ...QUOTE, margin_mode: null, margin_value: null }]) {
+      swr.byKey[QUOTE_KEY] = quote;
+      const { container, unmount } = renderPage("en");
+      fireEvent.change(screen.getByLabelText(en.products.weightGrams), { target: { value: "5" } });
+      expect(screen.getByText("Pay seller").nextElementSibling).toHaveTextContent("$609.76");
+      expect(screen.queryByText("Buyback margin")).toBeNull();
+      expect(container).not.toHaveTextContent("$2.00");
+      unmount();
+    }
+  });
+
+  it("an admin's quote card shows the server's figures untouched, the margin included", () => {
+    auth.stored = auth.admin;
     renderPage("en");
     fireEvent.change(screen.getByLabelText(en.products.weightGrams), { target: { value: "5" } });
     const row = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
@@ -228,11 +278,45 @@ describe("POS buyback — what is sent is unchanged", () => {
     fireEvent.click(screen.getByRole("button", { name: b.priceModeManual }));
     fireEvent.change(screen.getByLabelText(b.manualPriceUsdTotal), { target: { value: "1500" } });
     fireEvent.click(screen.getByRole("button", { name: b.record }));
+    answerYes();
 
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     expect(api.post).toHaveBeenCalledWith("/buybacks", {
       seller_name: "Rima", seller_phone: "+96170000000", kind: "COIN", quantity: 3, notes: null, coin_type_id: "c1", manual_price: "1500",
     });
+  });
+
+  it("on the formula, Record waits for the quote: no payout without a price the cashier has seen", () => {
+    delete swr.byKey[QUOTE_KEY]; // the quote for the new weight is still loading
+    renderPage("en");
+    const b = en.posBuyback;
+    fireEvent.change(screen.getByLabelText(b.sellerName), { target: { value: "Rima" } });
+    fireEvent.change(screen.getByLabelText(en.products.weightGrams), { target: { value: "5" } });
+    expect(screen.getByRole("button", { name: b.record })).toBeDisabled();
+  });
+
+  it("a coin on the formula also waits for its quote", () => {
+    delete swr.byKey[COIN_QUOTE_KEY];
+    renderPage("en");
+    const b = en.posBuyback;
+    fireEvent.click(screen.getByRole("button", { name: b.kinds.COIN }));
+    fireEvent.change(screen.getByLabelText(b.coinType), { target: { value: "c1" } });
+    expect(screen.getByRole("button", { name: b.record })).toBeDisabled();
+  });
+
+  it("a coin quantity is whole pieces: 2.5 is sent (and shown) as 2, never as a decimal the backend refuses", async () => {
+    renderPage("en");
+    const b = en.posBuyback;
+    fireEvent.click(screen.getByRole("button", { name: b.kinds.COIN }));
+    fireEvent.change(screen.getByLabelText(b.sellerName), { target: { value: "Rima" } });
+    fireEvent.change(screen.getByLabelText(b.phone), { target: { value: "+96170000000" } });
+    fireEvent.change(screen.getByLabelText(b.coinType), { target: { value: "c1" } });
+    fireEvent.change(screen.getByLabelText(en.common.quantity), { target: { value: "2.5" } });
+    fireEvent.click(screen.getByRole("button", { name: b.priceModeManual }));
+    fireEvent.change(screen.getByLabelText(b.manualPriceUsdTotal), { target: { value: "1000" } });
+    fireEvent.click(screen.getByRole("button", { name: b.record }));
+    answerYes();
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/buybacks", expect.objectContaining({ quantity: 2 })));
   });
 
   it("a server refusal is shown as the server worded it", async () => {
@@ -245,6 +329,7 @@ describe("POS buyback — what is sent is unchanged", () => {
     fireEvent.change(screen.getByLabelText(b.phone), { target: { value: "+96170000000" } });
     fireEvent.change(screen.getByLabelText(ar.products.weightGrams), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: b.record }));
+    answerYes();
     expect(await screen.findByText(detail)).toBeInTheDocument();
   });
 });
@@ -254,6 +339,7 @@ describe("POS buyback — what is sent is unchanged", () => {
 // figure into "$NaN/g" and a null one into a confident "$0.00/g".
 describe("POS buyback — quote figures are formatted, never NaN or a made-up zero (NEX-54)", () => {
   beforeEach(() => {
+    auth.stored = auth.admin; // the margin row is not for the counter
     nav.push.mockClear();
     api.post.mockReset();
     swr.byKey = { "/gold-price": RATE, "/coins?is_active=true&page_size=200": COINS, [COIN_QUOTE_KEY]: COIN_QUOTE };
@@ -356,9 +442,10 @@ describe("POS buyback — the stale-rate acknowledgement with rates as strings o
     fireEvent.click(screen.getByRole("checkbox"));
     expect(record).toBeEnabled();
     fireEvent.click(record);
+    answerYes();
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/pos/buyback-receipt/bb-1"));
     expect(api.post).toHaveBeenCalledWith("/buybacks", {
-      seller_name: "Rima", seller_phone: "+96170000000", kind: "PURE_GOLD", karat: "K21", weight_grams: "5", notes: null,
+      seller_name: "Rima", seller_phone: "+96170000000", kind: "PURE_GOLD", karat: "K21", weight_grams: "5", notes: null, lot_label: null,
       // The quote's rate goes back exactly as quoted, and the acknowledgement
       // names GET /gold-price's fetched_at exactly as received.
       expected_rate: "141.66",
@@ -373,9 +460,25 @@ describe("POS buyback — the stale-rate acknowledgement with rates as strings o
     renderPage("en");
     fillPureGold();
     fireEvent.click(screen.getByRole("button", { name: en.posBuyback.record }));
+    answerYes();
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(api.post.mock.calls[0][1]).not.toHaveProperty("stale_rate_ack");
     expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("asks before paying out, naming the amount and the seller; No records nothing", () => {
+    swr.byKey["/gold-price"] = { ...CLOSED.numbers, is_stale: false, market_closed: false };
+    api.post.mockResolvedValue({ id: "bb-1" });
+    renderPage("en");
+    fillPureGold();
+    fireEvent.click(screen.getByRole("button", { name: en.posBuyback.priceModeManual }));
+    fireEvent.change(screen.getByLabelText(en.posBuyback.manualPriceUsd), { target: { value: "420" } });
+    fireEvent.click(screen.getByRole("button", { name: en.posBuyback.record }));
+    expect(screen.getByRole("alertdialog", { name: en.confirm.buybackTitle }))
+      .toHaveTextContent(en.confirm.buybackMessage("$420.00", "Rima"));
+    fireEvent.click(screen.getByRole("button", { name: en.confirm.keep }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
   });
 });
 

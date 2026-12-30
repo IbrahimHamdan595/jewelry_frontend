@@ -6,12 +6,14 @@ import useSWR from "swr";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton, SkeletonText, CardSkeleton } from "@/components/ui/skeleton";
-import { formatUSD, formatLBP, formatRate } from "@/lib/utils";
+import { formatGrams, formatLBP, formatRate, formatUSD, isUnpaid } from "@/lib/utils";
 import { useFormat } from "@/hooks/useFormat";
 import { useLang } from "@/context/LanguageContext";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { KaratBadge } from "@/components/shared/KaratBadge";
 import { Dialog } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import Link from "next/link";
 import type { Order, OrderItem, OrderItemKind } from "@/types/api";
 
 /** A whole number of units, at least 1 and at most what is still refundable. */
@@ -130,50 +132,65 @@ export default function OrderDetailPage() {
             <span className="text-xs text-gray-400">{formatDateTime(order.created_at)}</span>
             <span className="text-xs text-gray-400">{o.cashierLine(order.cashier.name)}</span>
             {order.customer_name && (
-              <span className="text-xs text-gray-400">{o.customerLine(order.customer_name)}</span>
+              order.customer_id ? (
+                <Link href={`/admin/customers/${order.customer_id}`} className="text-xs text-gray-500 underline hover:text-gold">
+                  {o.customerLine(order.customer_name)}
+                  {order.customer?.phone && <> · <bdi dir="ltr">{order.customer.phone}</bdi></>}
+                </Link>
+              ) : (
+                <span className="text-xs text-gray-400">{o.customerLine(order.customer_name)}</span>
+              )
             )}
           </div>
+          <p className="text-xs mt-1 text-gray-500">
+            {order.status === "PENDING" && <span className="text-status-pending">{o.notPaidYet}</span>}
+            {order.status === "CANCELLED" && <span>{o.cancelledLine(order.void_reason ?? "—")}</span>}
+            {order.paid_at && (
+              <span>{o.paidByLine(order.paid_by_user?.name ?? "—", formatDateTime(order.paid_at))}</span>
+            )}
+          </p>
         </div>
         <div className="flex gap-2">
-          <a
-            href={`/pos/receipt/${id}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-2 text-xs border border-gray-300 text-gray-700 rounded hover:bg-gray-50 transition-colors"
-          >
-            {o.printReceipt}
-          </a>
+          {/* A receipt is proof of payment; an unpaid order has none (the API answers 409). */}
+          {!isUnpaid(order.status) && (
+            <a
+              href={`/pos/receipt/${id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-2 text-xs border border-gray-300 text-gray-700 rounded hover:bg-gray-50 transition-colors"
+            >
+              {o.printReceipt}
+            </a>
+          )}
           {canModify && (
             <button onClick={openVoid} className="px-3 py-2 text-xs border border-red-300 text-red-600 rounded hover:bg-red-50 transition-colors">{o.voidOrder}</button>
           )}
         </div>
       </div>
 
-      {/* Void overlay */}
-      {showVoid && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 space-y-3">
-          <p className="text-sm font-medium text-red-800">{o.voidOrder}</p>
-          <input
-            value={voidReason}
-            onChange={(e) => setVoidReason(e.target.value)}
-            disabled={voiding}
-            placeholder={o.voidReason}
-            aria-label={o.voidReason}
-            className="w-full border border-red-200 rounded px-3 py-2 text-sm focus:outline-none"
-          />
-          {voidError && <p role="alert" className="text-xs text-red-600">{voidError}</p>}
-          <div className="flex gap-2">
-            <button
-              onClick={handleVoid}
-              disabled={voiding}
-              className="px-4 py-2 bg-red-600 text-white text-xs rounded hover:bg-red-700 disabled:opacity-50"
-            >
-              {voiding ? o.voiding : o.confirmVoid}
-            </button>
-            <button onClick={() => setShowVoid(false)} disabled={voiding} className="px-4 py-2 border rounded text-xs disabled:opacity-50">{o.dismiss}</button>
-          </div>
-        </div>
-      )}
+      {/* Void: an "are you sure?" popup, with the reason the void needs. */}
+      <ConfirmDialog
+        open={showVoid}
+        tone="danger"
+        title={t.confirm.voidTitle}
+        message={t.confirm.voidMessage(order.order_number, formatUSD(order.total_usd))}
+        confirmLabel={o.confirmVoid}
+        cancelLabel={o.dismiss}
+        busy={voiding}
+        busyLabel={o.voiding}
+        error={voidError}
+        onConfirm={handleVoid}
+        onCancel={() => setShowVoid(false)}
+      >
+        <input
+          value={voidReason}
+          onChange={(e) => setVoidReason(e.target.value)}
+          disabled={voiding}
+          placeholder={o.voidReason}
+          aria-label={o.voidReason}
+          className="w-full border border-red-200 rounded px-3 py-2 text-sm focus:outline-none"
+        />
+      </ConfirmDialog>
 
       {/* Items */}
       <div className={`bg-white rounded-lg border border-gray-100 shadow-sm overflow-hidden relative ${order.status === "VOIDED" ? "opacity-70" : ""}`}>
@@ -207,7 +224,7 @@ export default function OrderDetailPage() {
                   <td className="px-4 py-3"><KindPill kind={item.item_kind} /></td>
                   <td className="px-4 py-3 text-gray-700 font-semibold">×{item.quantity}</td>
                   <td className="px-4 py-3"><KaratBadge karat={item.karat} /></td>
-                  <td className="px-4 py-3 text-gray-600">{Number(item.weight_grams).toFixed(3)}{t.dashboard.grams}</td>
+                  <td className="px-4 py-3 text-gray-600">{formatGrams(item.weight_grams)}{t.dashboard.grams}</td>
                   <td className="px-4 py-3 text-gray-600">{formatRate(item.gold_rate_at_sale)}{t.products.perGram}</td>
                   <td className="px-4 py-3 font-semibold">{formatUSD(item.final_price)}</td>
                   <td className="px-4 py-3 text-end">
@@ -250,7 +267,7 @@ export default function OrderDetailPage() {
           <span>{o.lbpEquivalent}</span><span>{formatLBP(order.total_lbp)}</span>
         </div>
         <div className="flex justify-between text-xs text-gray-400">
-          <span>{o.paymentMethod}</span><span>{t.checkout.paymentMethods[order.payment_method] ?? order.payment_method}</span>
+          <span>{o.paymentMethod}</span><span>{order.payment_method ? (t.checkout.paymentMethods[order.payment_method] ?? order.payment_method) : "—"}</span>
         </div>
         {(order.status === "PARTIALLY_REFUNDED" || order.status === "REFUNDED") && (
           <p className="text-[11px] text-status-refunded pt-1">

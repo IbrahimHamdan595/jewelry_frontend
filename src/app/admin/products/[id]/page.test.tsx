@@ -88,14 +88,14 @@ describe("product detail in Arabic (NEX-64)", () => {
   it("melt dialog: every field is reachable by its label, and each label's control is its field", () => {
     const { container } = renderPage("ar");
     fireEvent.click(screen.getByRole("button", { name: ar.products.melt }));
-    const fields: [string, string][] = [[ar.products.overrideWeight, "INPUT"], [ar.products.overrideKarat, "SELECT"], [ar.zakat.notesOptional, "INPUT"]];
+    const fields: [string, string][] = [[ar.products.overrideWeight, "INPUT"], [ar.products.overrideKarat, "SELECT"], [ar.lots.lotName, "INPUT"], [ar.zakat.notesOptional, "INPUT"]];
     for (const [text, tag] of fields) {
       const field = screen.getByLabelText(text);
       expect(field.tagName, text).toBe(tag);
       const label = screen.getByText(text).closest("label") as HTMLLabelElement;
       expect(label.control, text).toBe(field);
     }
-    expect(document.querySelectorAll("label")).toHaveLength(3);
+    expect(document.querySelectorAll("label")).toHaveLength(4);
     expect(labelsWithoutControl()).toEqual([]);
     expect(screen.getByLabelText(ar.products.overrideWeight)).toHaveAttribute("placeholder", ar.products.keep("4.250"));
     expect(screen.getByRole("option", { name: ar.products.keep("K21") })).toBeInTheDocument();
@@ -116,8 +116,9 @@ describe("product detail in Arabic (NEX-64)", () => {
     fireEvent.change(screen.getByLabelText(ar.products.overrideWeight), { target: { value: "4.1" } });
     fireEvent.change(screen.getByLabelText(ar.products.overrideKarat), { target: { value: "K18" } });
     fireEvent.change(screen.getByLabelText(ar.zakat.notesOptional), { target: { value: "VS1 clarity" } });
+    fireEvent.change(screen.getByLabelText(ar.lots.lotName), { target: { value: "سلاسل قديمة" } });
     fireEvent.click(screen.getByRole("button", { name: ar.products.confirmMelt }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 1, override_weight_grams: "4.1", override_karat: "K18", notes: "VS1 clarity" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 1, override_weight_grams: "4.1", override_karat: "K18", notes: "VS1 clarity", lot_label: "سلاسل قديمة" }));
   });
 });
 
@@ -151,7 +152,7 @@ describe("product detail in English is unchanged", () => {
 describe("melt dialog: how many pieces (I3)", () => {
   beforeEach(() => api.post.mockClear());
 
-  it("melting 2 of 5 posts {product_id, quantity: 2, override_weight_grams: null, override_karat: null, notes: null} and the placeholder reads 9.600", async () => {
+  it("melting 2 of 5 posts {product_id, quantity: 2, override_weight_grams: null, override_karat: null, notes: null, lot_label: null} and the placeholder reads 9.600", async () => {
     renderPage("en", product({ on_hand_qty: 5, weight_grams: 4.8 }));
     fireEvent.click(screen.getByRole("button", { name: "Melt" }));
     const pieces = screen.getByLabelText("Pieces to melt");
@@ -162,7 +163,7 @@ describe("melt dialog: how many pieces (I3)", () => {
     fireEvent.change(pieces, { target: { value: "2" } });
     expect(screen.getByLabelText("Scale reading for all 2 pieces")).toHaveAttribute("placeholder", "(keep 9.600)");
     fireEvent.click(screen.getByRole("button", { name: "Confirm melt" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 2, override_weight_grams: null, override_karat: null, notes: null }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 2, override_weight_grams: null, override_karat: null, notes: null, lot_label: null }));
   });
 
   it("refuses a count above what is on hand", () => {
@@ -177,7 +178,7 @@ describe("melt dialog: how many pieces (I3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Melt" }));
     expect(screen.queryByLabelText("Pieces to melt")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Confirm melt" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 1, override_weight_grams: null, override_karat: null, notes: null }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/melts", { product_id: "p1", quantity: 1, override_weight_grams: null, override_karat: null, notes: null, lot_label: null }));
   });
 
   it("1.5 pieces never reads 'for all 1.5 pieces'", () => {

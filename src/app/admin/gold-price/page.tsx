@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo } from "react";
 import useSWR from "swr";
-import { apiFetcher, api, errorMessage } from "@/lib/api-client";
+import { apiFetcher, api, ApiError, errorMessage } from "@/lib/api-client";
 import { ErrorState, RefreshFailedNotice } from "@/components/ui/error-state";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { useFormat } from "@/hooks/useFormat";
@@ -35,6 +35,8 @@ export default function GoldPricePage() {
   const [overrideInput, setOverrideInput] = useState("");
   const [reasonInput, setReasonInput] = useState("");
   const [overrideError, setOverrideError] = useState<string | null>(null);
+  // the backend refuses a rate far from the live one (a typo) in a sentence naming both; the admin can still confirm it
+  const [confirmReason, setConfirmReason] = useState<string | null>(null);
   const [chartHeight, setChartHeight] = useState(520);
 
   useEffect(() => {
@@ -69,23 +71,26 @@ export default function GoldPricePage() {
     [history],
   );
 
-  async function handleSetOverride() {
+  async function handleSetOverride(confirm = false) {
     setOverrideError(null);
+    setConfirmReason(null);
     if (!overrideInput) return;
     if (reasonInput.trim().length < 3) {
-      setOverrideError("Reason is required (min 3 characters).");
+      setOverrideError(gp.reasonRequired);
       return;
     }
     try {
       await api.post("/gold-price/override", {
         rate_24k: parseFloat(overrideInput),
         reason: reasonInput.trim(),
+        ...(confirm ? { confirm: true } : {}),
       });
       refresh();
       setOverrideInput("");
       setReasonInput("");
     } catch (e) {
-      setOverrideError(errorMessage(e, gp.setOverrideFailed));
+      if (e instanceof ApiError && e.status === 422 && e.serverMessage) setConfirmReason(e.serverMessage);
+      else setOverrideError(errorMessage(e, gp.setOverrideFailed));
     }
   }
 
@@ -233,7 +238,7 @@ export default function GoldPricePage() {
             type="number"
             step="0.01"
             value={overrideInput}
-            onChange={(e) => setOverrideInput(e.target.value)}
+            onChange={(e) => { setOverrideInput(e.target.value); setConfirmReason(null); }}
             placeholder={gp.ratePlaceholder}
             aria-label={gp.rateInputLabel}
             className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-gold"
@@ -253,8 +258,14 @@ export default function GoldPricePage() {
           {overrideError && (
             <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2">{overrideError}</p>
           )}
+          {confirmReason && (
+            <div role="alert" className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded p-2 space-y-2">
+              <p>{confirmReason}</p>
+              <button onClick={() => handleSetOverride(true)} className="font-semibold underline hover:no-underline">{gp.overrideConfirm}</button>
+            </div>
+          )}
           <button
-            onClick={handleSetOverride}
+            onClick={() => handleSetOverride()}
             disabled={!overrideInput || reasonInput.trim().length < 3}
             className="w-full px-4 py-2 bg-gold text-white text-sm rounded hover:bg-gold-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >

@@ -7,6 +7,11 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Switch } from "@/components/ui/switch";
 import { useLang } from "@/context/LanguageContext";
 import type { LedgerVerify, Settings, Staff } from "@/types/api";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+
+/** The two roles the staff screen manages (backend: app/schemas/settings.py StaffRole). */
+type StaffRole = "CASHIER" | "SALES";
+const STAFF_ROLES: StaffRole[] = ["CASHIER", "SALES"];
 
 type Tab = "store" | "pricing" | "receipt" | "accounting" | "staff" | "security";
 type AutoPostPrompt = "enable" | "disable" | "blocked-entries" | "blocked-unknown";
@@ -25,7 +30,13 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [addStaffError, setAddStaffError] = useState<string | null>(null);
-  const [newStaff, setNewStaff] = useState({ name: "", email: "", password: "" });
+  const [newStaff, setNewStaff] = useState<{ name: string; email: string; password: string; role: StaffRole }>({ name: "", email: "", password: "", role: "CASHIER" });
+  const [roleError, setRoleError] = useState<string | null>(null);
+  // The staff "are you sure?" popup: creating an account, or moving someone.
+  const [staffConfirm, setStaffConfirm] = useState<
+    { kind: "add" } | { kind: "role"; id: string; name: string; role: StaffRole } | null
+  >(null);
+  const [staffBusy, setStaffBusy] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [pwForm, setPwForm] = useState({ current_password: "", new_password: "", confirm: "" });
   const [pwError, setPwError] = useState("");
@@ -85,14 +96,34 @@ export default function SettingsPage() {
 
   async function handleAddStaff() {
     setAddStaffError(null);
+    setStaffBusy(true);
     try {
       await api.post("/staff", newStaff);
       mutateStaff();
-      setNewStaff({ name: "", email: "", password: "" });
+      setNewStaff({ name: "", email: "", password: "", role: "CASHIER" });
       setShowAdd(false);
     } catch (e) {
       // The form stays open with what was typed (an email already in use is one edit away).
       setAddStaffError(errorMessage(e, t.settings.addCashierFailed));
+    } finally {
+      setStaffBusy(false);
+      setStaffConfirm(null);
+    }
+  }
+
+  // Moving someone between the till and the showroom signs them out (the
+  // backend bumps their session version); they come back with the new screens.
+  async function handleChangeRole(id: string, role: StaffRole) {
+    setRoleError(null);
+    setStaffBusy(true);
+    try {
+      await api.patch(`/staff/${id}`, { role });
+      mutateStaff();
+    } catch (e) {
+      setRoleError(errorMessage(e, t.settings.changeRoleFailed));
+    } finally {
+      setStaffBusy(false);
+      setStaffConfirm(null);
     }
   }
 
@@ -397,13 +428,41 @@ export default function SettingsPage() {
                 {(["name", "email", "password"] as const).map((f) => (
                   <input key={f} dir={f === "name" ? undefined : "ltr"} placeholder={t.settings.staffFields[f]} aria-label={t.settings.staffFields[f]} type={f === "password" ? "password" : f === "email" ? "email" : "text"} value={newStaff[f]} onChange={(e) => setNewStaff({ ...newStaff, [f]: e.target.value })} className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-gold" />
                 ))}
+                <label className="block">
+                  <span className="text-xs text-gray-500 mb-1 block">{t.settings.staffRole}</span>
+                  <select
+                    value={newStaff.role}
+                    onChange={(e) => setNewStaff({ ...newStaff, role: e.target.value as StaffRole })}
+                    className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-gold bg-white"
+                  >
+                    {STAFF_ROLES.map((r) => <option key={r} value={r}>{t.settings.staffRoles[r]}</option>)}
+                  </select>
+                </label>
                 {addStaffError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2">{addStaffError}</div>}
                 <div className="flex gap-2">
-                  <button onClick={handleAddStaff} className="px-4 py-2 bg-gold text-white text-xs rounded">{t.common.save}</button>
+                  <button onClick={() => setStaffConfirm({ kind: "add" })} className="px-4 py-2 bg-gold text-white text-xs rounded">{t.common.save}</button>
                   <button onClick={closeAddStaff} className="px-4 py-2 border rounded text-xs">{t.settings.cancel}</button>
                 </div>
               </div>
             )}
+            <ConfirmDialog
+              open={staffConfirm !== null}
+              title={staffConfirm?.kind === "role" ? t.confirm.roleTitle : t.confirm.addStaffTitle}
+              message={
+                staffConfirm?.kind === "role"
+                  ? t.confirm.roleMessage(staffConfirm.name, t.settings.staffRoles[staffConfirm.role])
+                  : t.confirm.addStaffMessage(newStaff.name || newStaff.email, t.settings.staffRoles[newStaff.role])
+              }
+              confirmLabel={staffConfirm?.kind === "role" ? t.confirm.roleConfirm : t.confirm.addStaffConfirm}
+              cancelLabel={t.confirm.keep}
+              busy={staffBusy}
+              onConfirm={() => {
+                if (staffConfirm?.kind === "role") handleChangeRole(staffConfirm.id, staffConfirm.role);
+                else handleAddStaff();
+              }}
+              onCancel={() => setStaffConfirm(null)}
+            />
+            {roleError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2">{roleError}</div>}
             <div className="divide-y divide-gray-100">
               {staffError && !staff && (
                 <ErrorState error={staffError} onRetry={() => mutateStaff()} retrying={staffValidating} />
@@ -414,6 +473,16 @@ export default function SettingsPage() {
                     <div className="text-sm font-medium">{s.name}</div>
                     <div className="text-xs text-gray-400"><Ltr>{s.email}</Ltr></div>
                   </div>
+                  {(s.role === "CASHIER" || s.role === "SALES") && (
+                    <select
+                      value={s.role}
+                      onChange={(e) => setStaffConfirm({ kind: "role", id: s.id, name: s.name, role: e.target.value as StaffRole })}
+                      aria-label={`${t.settings.staffRole}: ${s.name}`}
+                      className="me-3 border border-gray-200 rounded px-2 py-1 text-xs bg-white focus:outline-none focus:border-gold"
+                    >
+                      {STAFF_ROLES.map((r) => <option key={r} value={r}>{t.settings.staffRoles[r]}</option>)}
+                    </select>
+                  )}
                   <span className={`text-xs px-2 py-0.5 rounded-full ${s.is_active ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-500"}`}>{s.is_active ? t.settings.staffActive : t.settings.staffDisabled}</span>
                 </div>
               ))}

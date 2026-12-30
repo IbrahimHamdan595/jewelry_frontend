@@ -37,6 +37,7 @@ function Probe() {
       <button onClick={() => c.setDiscountPercent(5)}>discount 5</button>
       <button onClick={() => c.setDiscountPercent(50)}>discount 50</button>
       <button onClick={() => c.setDiscountPercent(NaN)}>discount NaN</button>
+      <button onClick={() => c.setDiscountPercent(1.255)}>discount 1.255</button>
       <button onClick={() => c.removeItem("ring")}>remove ring</button>
     </div>
   );
@@ -104,6 +105,13 @@ describe("cart pricing", () => {
     expect(v("discount")).toBe("617");
     expect(v("vat")).toBe("1358"); // VAT is on the pre-discount subtotal
     expect(v("total")).toBe(String(12345 + 1358 - 617));
+  });
+
+  it("keeps the discount to two decimals, as the backend takes it (1.255 → 1.26, not a 422 at checkout)", () => {
+    render(<CartProvider vatPercent={11} maxDiscountPercent={10}><Probe /></CartProvider>);
+    click("add ring");
+    click("discount 1.255");
+    expect(v("discountPct")).toBe("1.26");
   });
 
   it("clamps the discount to the configured maximum", () => {

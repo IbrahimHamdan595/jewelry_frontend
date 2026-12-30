@@ -91,7 +91,7 @@ export const bank = {
 export type CustomerT = { id: string; name: string; phone: string | null; currency: string; credit_limit: string | null; open_balance?: string };
 
 export const ar = {
-  listCustomers: () => api.get<{ items: CustomerT[] }>("/accounting/ar/customers"),
+  listCustomers: (search = "") => api.get<{ items: CustomerT[] }>(`/accounting/ar/customers${search ? `?search=${encodeURIComponent(search)}` : ""}`),
   createCustomer: (b: { name: string; phone?: string; credit_limit?: string }) => api.post<CustomerT>("/accounting/ar/customers", b),
   listInvoices: (customerId?: string) => api.get<{ items: Array<{ id: string; invoice_no: string; invoice_date: string; total: string; amount_paid: string; status: string; currency: string }> }>(`/accounting/ar/invoices${customerId ? `?customer_id=${customerId}` : ""}`),
   createInvoice: (b: { customer_id: string; invoice_date: string; vat_percent: string; memo?: string; lines: { description: string; quantity: number; unit_price: string }[] }) =>

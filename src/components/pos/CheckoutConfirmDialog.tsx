@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Gem } from "lucide-react";
-import { formatUSD } from "@/lib/utils";
+import { formatUSD, toFiniteNumber } from "@/lib/utils";
+import { useGoldRate } from "@/hooks/useGoldRate";
 import { useStaleRateGuard } from "@/hooks/useStaleRateGuard";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { StaleRateAckNotice } from "@/components/shared/StaleRateAckNotice";
 import { useLang } from "@/context/LanguageContext";
 import type { CartItem } from "@/hooks/useCart";
-import type { PaymentMethod, StaleRateAck } from "@/types/api";
+import type { StaleRateAck } from "@/types/api";
 
 interface Props {
   open: boolean;
@@ -18,8 +19,10 @@ interface Props {
   discountPercent: number;
   discountAmount: number;
   total: number;
-  paymentMethod: PaymentMethod;
   customerName: string;
+  customerPhone?: string;
+  /** Paid orders of a returning customer picked from the lookup; null for a new one. */
+  returningOrders?: number | null;
   submitting: boolean;
   error?: string | null;
   onConfirm: (ack?: StaleRateAck) => void;
@@ -49,11 +52,16 @@ function Thumb({ url }: { url?: string }) {
 
 export function CheckoutConfirmDialog(props: Props) {
   const { open, items, subtotal, vat, vatPercent, discountPercent, discountAmount,
-          total, paymentMethod, customerName, submitting, error, onConfirm, onCancel } = props;
+          total, customerName, customerPhone, returningOrders, submitting, error, onConfirm, onCancel } = props;
   // Called before the `open` early return — a hook that runs only while the
   // dialog is mounted-and-open would change the hook count when it opens.
   const guard = useStaleRateGuard();
+  const { rate } = useGoldRate();
   const { t } = useLang();
+  // Lines keep the rate they were scanned at; the server prices at today's. If they differ, the
+  // total on screen is not what the receipt will say, so the sale waits for a rescan.
+  const liveRate = toFiniteNumber(rate?.rate_24k);
+  const priceChanged = liveRate !== null && items.some((i) => i.goldRate24k !== liveRate);
 
   // A tick belongs to the one sale it was given for. This component stays
   // mounted across open/close, so without this a cashier could tick, cancel,
@@ -107,7 +115,12 @@ export function CheckoutConfirmDialog(props: Props) {
             <div className="flex justify-between text-gold"><span>{t.checkout.discountLine(discountPercent)}</span><span>−{formatUSD(discountAmount)}</span></div>
           )}
           <div className="flex justify-between text-pos-gray"><span>{t.common.customer}</span><span>{customerName || t.checkout.walkIn}</span></div>
-          <div className="flex justify-between text-pos-gray"><span>{t.checkout.payment}</span><span>{t.checkout.paymentMethods[paymentMethod]}</span></div>
+          {customerPhone && (
+            <div className="flex justify-between text-pos-gray"><span>{t.checkout.customerPhone}</span><span><bdi dir="ltr">{customerPhone}</bdi></span></div>
+          )}
+          {returningOrders != null && (
+            <p className="text-gold text-[11px] text-end">{t.checkout.returningCustomer(returningOrders)}</p>
+          )}
           <div className="flex justify-between items-baseline pt-2 mt-1 border-t border-white/5">
             <span className="font-serif text-pos-cream uppercase tracking-widest">{t.common.total}</span>
             <span className="font-serif text-2xl font-bold text-gold">{formatUSD(total)}</span>
@@ -116,7 +129,7 @@ export function CheckoutConfirmDialog(props: Props) {
 
         {/* Outside the scrolling cart list: a disabled button reading "CONFIRM
             THE RATE ABOVE" is useless if the thing to confirm has scrolled off. */}
-        {(showAck || error) && (
+        {(showAck || error || priceChanged) && (
           <div className="px-6 pt-3 shrink-0 space-y-2.5">
             <StaleRateAckNotice
               required={guard.required}
@@ -125,6 +138,11 @@ export function CheckoutConfirmDialog(props: Props) {
               fetchedAt={guard.fetchedAt}
               action="selling"
             />
+            {priceChanged && (
+              <p role="alert" className="text-amber-200 text-xs bg-amber-500/10 border border-amber-500/30 rounded p-2.5">
+                {t.checkout.priceChanged}
+              </p>
+            )}
             {error && (
               <p className="text-red-300 text-xs bg-red-500/10 border border-red-500/30 rounded p-2.5">
                 {error}
@@ -143,7 +161,7 @@ export function CheckoutConfirmDialog(props: Props) {
           </button>
           <button
             onClick={() => onConfirm(guard.ack)}
-            disabled={submitting || guard.blocked}
+            disabled={submitting || guard.blocked || priceChanged}
             className="flex-1 py-3 rounded bg-gold text-pos-bg text-sm font-medium tracking-widest hover:bg-gold/90 disabled:opacity-50"
           >
             {submitting

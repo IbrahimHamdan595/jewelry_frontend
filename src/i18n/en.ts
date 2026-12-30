@@ -101,6 +101,7 @@ export interface Translations {
     modeHint: { CASH: string; GOLD: string; MIXED: string };
     dealSplit: string;
     totalCashDue: string;
+    cashDueFromItems: string;
     cashPaidNow: string;
     // "{amount}" marks where the page renders the formatted amount.
     cashDifference: string;
@@ -115,6 +116,7 @@ export interface Translations {
     removeGoldLine: string;
     addGoldLine: string;
     pickedVsDue: string;
+    goldLineIncomplete: string;
     itemsReceived: string;
     addItem: string;
     noItems: string;
@@ -159,7 +161,6 @@ export interface Translations {
 
   inventoryLedger: {
     reconcileTitle: string;
-    // "{table}" marks where the page renders the table name in monospace.
     reconcileHelp: string;
     alertToggleTitle: string;
     alertOn: string;
@@ -194,6 +195,14 @@ export interface Translations {
     pageSummary: (page: number, pages: number, total: number) => string;
     prev: string;
     next: string;
+    /** Readable names by code; a code missing here is shown as recorded. */
+    events: Record<string, string>;
+    refTypes: Record<string, string>;
+    fields: Record<string, string>;
+    values: Record<string, string>;
+    yes: string;
+    no: string;
+    technicalDetails: string;
   };
 
   nav: {
@@ -211,6 +220,14 @@ export interface Translations {
     auditLedger: string;
     accounting: string;
     settings: string;
+    /** The cashier desk (/pos/cashier), linked from the admin sidebar. */
+    cashierDesk: string;
+    customers: string;
+    /** Sidebar section headings. */
+    groupSales: string;
+    groupStock: string;
+    groupPurchasing: string;
+    groupFinance: string;
     signOut: string;
     admin: string;
     /** The mobile drawer's two icon buttons. */
@@ -243,6 +260,8 @@ export interface Translations {
     weightG: string;
     costBasisUsd: string;
     notesOptional: string;
+    lotName: string;
+    lotNamePlaceholder: string;
     saving: string;
     createLot: string;
     createFailed: string;
@@ -401,6 +420,16 @@ export interface Translations {
     idleHint: (button: string) => string;
   };
 
+  // Inventory › Summary: all the gold in stock, by type and karat, and as pure 24K.
+  stockSummary: {
+    tab: string; title: string; subtitle: string;
+    pieces: (n: number) => string; karatTitle: (karat: string) => string;
+    colItem: string; colCode: string; colQty: string; colWeight: string;
+    noCategory: string; unnamedLot: string; unnamedUsed: string; emptyKarat: string; empty: string;
+    as24k: string; worth: string; staleRate: string;
+    groups: { coins: string; ounces: string; lots: string; used: string };
+  };
+
   // Inventory › Alerts. `healthyHint` is built around one styled element too.
   stockAlerts: {
     tab: string;
@@ -495,6 +524,7 @@ export interface Translations {
     todayRevenue: string;
     weekRevenue: string;
     goldRate24k: string;
+    liveRate: (rate: string) => string;
     usdPerGram: string;
     vsLastWeek: string;
     topSellers: string;
@@ -647,6 +677,16 @@ export interface Translations {
     itemsAppearHere: string;
     customerOptional: string;
     customerNamePlaceholder: string;
+    /** POS customer capture: name and phone are required for every order. */
+    customerSection: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail: string;
+    customerNotes: string;
+    customerNotesPlaceholder: string;
+    customerRequired: string;
+    returningCustomer: (orders: number) => string;
+    useCustomer: (name: string) => string;
     paymentMethod: string;
     /**
      * Every value the API can put on an order or a purchase: CASH / CARD / MIXED from the
@@ -671,19 +711,127 @@ export interface Translations {
     onlyInStock: (n: number) => string;
     confirmTitle: string;
     confirmHint: string;
+    priceChanged: string;
+    /** The server refused the total the dialog showed. */
+    totalChanged: (shown: string, today: string) => string;
     qty: string;
     walkIn: string;
     payment: string;
     backToEdit: string;
     confirmRateAbove: string;
     confirmComplete: string;
-    saleComplete: string;
+    /** Confirmation screen: the order exists and is PENDING — pay at the cashier. */
+    orderCreated: string;
+    payAtCashier: string;
+    orderNumber: string;
+    /** For a CASHIER/ADMIN who built the order themselves: go straight to collecting. */
+    collectNow: string;
     failed: string;
     thankYou: (name: string) => string;
     items: string;
     cashier: string;
+    /** Who built the order on the POS. */
+    createdBy: string;
     newOrder: string;
     returningToPos: string;
+  };
+
+  // Cashier desk (/pos/cashier): pending orders from the showroom are paid here.
+  cashier: {
+    title: string;
+    filters: { PENDING: string; COMPLETED: string; CANCELLED: string; ALL: string };
+    searchPlaceholder: string;
+    searchLabel: string;
+    emptyPending: string;
+    empty: string;
+    loadFailed: string;
+    selectOrder: string;
+    createdBy: (name: string, time: string) => string;
+    paidBy: (name: string, time: string) => string;
+    cancelledBy: (reason: string) => string;
+    collect: (total: string) => string;
+    collecting: string;
+    payFailed: string;
+    /** The server refused payment: the order is from an earlier day. */
+    pricedOnOldDay: (date: string) => string;
+    paid: string;
+    printReceipt: string;
+    cancelOrder: string;
+    cancelReason: string;
+    cancelling: string;
+    cancelReasonRequired: string;
+    cancelFailed: string;
+    autoRefresh: string;
+    openOrder: (orderNumber: string) => string;
+  };
+
+  // "Are you sure?" popups before actions that change data.
+  confirm: {
+    keep: string;
+    collectTitle: string;
+    collectMessage: (total: string, method: string, order: string, customer: string | null) => string;
+    collectConfirm: string;
+    cancelTitle: string;
+    cancelMessage: (order: string) => string;
+    cancelConfirm: string;
+    voidTitle: string;
+    voidMessage: (order: string, total: string) => string;
+    voidConfirm: string;
+    addStaffTitle: string;
+    addStaffMessage: (name: string, role: string) => string;
+    addStaffConfirm: string;
+    roleTitle: string;
+    roleMessage: (name: string, role: string) => string;
+    roleConfirm: string;
+    buybackTitle: string;
+    buybackMessage: (amount: string, name: string) => string;
+    buybackConfirm: string;
+    customerSaveTitle: string;
+    customerSaveMessage: (name: string) => string;
+    saveConfirm: string;
+  };
+
+  // Admin › Customers: who buys, how often, and what they are interested in.
+  customers: {
+    title: string;
+    searchLabel: string;
+    searchPlaceholder: string;
+    sortLabel: string;
+    sorts: { recent: string; spent: string; orders: string; name: string };
+    colName: string;
+    colPhone: string;
+    colOrders: string;
+    colPending: string;
+    colSpent: string;
+    colLastOrder: string;
+    empty: string;
+    view: string;
+    loadFailed: string;
+    back: string;
+    since: (date: string) => string;
+    addedBy: (name: string) => string;
+    statPaid: string;
+    statSpent: string;
+    statAvg: string;
+    statPending: string;
+    statCancelled: string;
+    statLast: string;
+    interestTitle: string;
+    interestHint: string;
+    colItem: string;
+    colOnOrders: string;
+    colBought: string;
+    colNotBought: string;
+    noInterest: string;
+    categoriesTitle: string;
+    karatsTitle: string;
+    ordersTitle: string;
+    noOrders: string;
+    notesTitle: string;
+    noNotes: string;
+    edit: string;
+    fields: { name: string; phone: string; email: string; notes: string };
+    saveFailed: string;
   };
 
   // NEX-64 slice 5 — printable receipt (sale, supplier purchase, buyback)
@@ -750,6 +898,8 @@ export interface Translations {
     auditNote: string;
     setOverride: string;
     setOverrideFailed: string;
+    reasonRequired: string;
+    overrideConfirm: string;
     clearOverrideFailed: string;
   };
 
@@ -881,6 +1031,10 @@ export interface Translations {
     staffFields: { name: string; email: string; password: string };
     staffActive: string;
     staffDisabled: string;
+    staffRole: string;
+    /** CASHIER takes payment at the cashier desk; SALES (showroom) only creates orders. */
+    staffRoles: { CASHIER: string; SALES: string };
+    changeRoleFailed: string;
   };
 
   errors: {
@@ -992,6 +1146,11 @@ export interface Translations {
     resNoVariance: string;
     kindCoin: string;
     kindOunce: string;
+    kindProduct: string;
+    products: string;
+    productSearchLabel: string;
+    productHint: string;
+    productNoMatch: (q: string) => string;
     // detail: closed
     rejectedTitle: (n: number) => string;
     rejectedBody: string;
@@ -1019,7 +1178,11 @@ export interface Translations {
     statRevenue: string;
     statAvgOrder: string;
     filterAll: string;
-    status: { COMPLETED: string; PARTIALLY_REFUNDED: string; REFUNDED: string; VOIDED: string };
+    status: {
+      PENDING: string; COMPLETED: string; PARTIALLY_REFUNDED: string; REFUNDED: string;
+      VOIDED: string; CANCELLED: string;
+    };
+    colCreatedBy: string;
     colItems: string;
     emptySell: string;
     view: string;
@@ -1037,7 +1200,11 @@ export interface Translations {
     buybackKind: { PURE_GOLD: string; COIN: string; OUNCE: string; USED_PRODUCT: string };
     emptyBuybacks: string;
     // detail
+    /** Who created the order on the POS (the showroom or the till). */
     cashierLine: (name: string) => string;
+    paidByLine: (name: string, time: string) => string;
+    notPaidYet: string;
+    cancelledLine: (reason: string) => string;
     customerLine: (name: string) => string;
     printReceipt: string;
     voidOrder: string;
@@ -1111,6 +1278,7 @@ export interface Translations {
     removePhoto: string;
     saving: string;
     saveProduct: string;
+    saveFailed: string;
     livePreview: string;
     productName: string;
     marketRate24k: string;
@@ -1138,6 +1306,7 @@ export interface Translations {
     activate: string;
     deactivate: string;
     deleteFailed: string;
+    statusFailed: string;
     product: string;
     usedProduct: string;
     used: string;
@@ -1176,12 +1345,19 @@ export interface Translations {
     landing: {
       title: string;
       descriptionOn: string; descriptionOff: string; descriptionUnknown: string;
-      stateTitle: string; entriesLabel: string; chainLabel: string; autoPostLabel: string;
+      entriesLabel: string; chainLabel: string; autoPostLabel: string;
       noEntriesYet: string; couldNotVerify: string; on: string; off: string; notReported: string; openSettings: string;
-      groupLedger: string; groupLedgerDesc: string;
-      groupMoney: string; groupMoneyDesc: string;
-      groupReports: string; groupReportsDesc: string;
-      groupControls: string; groupControlsDesc: string;
+      /** The dashboard figures and panels, all for the month to date. */
+      thisMonth: string; couldNotLoad: string;
+      cashTitle: string; cashAccounts: (n: number) => string; noCashAccounts: string;
+      owedToYou: string; olderThan30: string;
+      youOwe: string; goldOwed: string;
+      netProfitMonth: string;
+      incomeTitle: string; revenue: string; cogs: string; grossProfit: string; opex: string; otherIncome: string; netProfit: string;
+      fullIncomeStatement: string;
+      topExpenses: string; noExpenses: string; allExpenses: string;
+      pagesTitle: string;
+      groupCustomers: string; groupSuppliers: string; groupBank: string; groupReports: string; groupAccountant: string;
       coaTitle: string; coaDesc: string;
       journalTitle: string; journalDesc: string;
       trialBalanceTitle: string; trialBalanceDesc: string;
@@ -1422,6 +1598,7 @@ const en: Translations = {
     },
     dealSplit: "Deal split",
     totalCashDue: "Total cash due (USD)",
+    cashDueFromItems: "Paid in cash, so this is the total of the item costs.",
     cashPaidNow: "Cash paid now",
     // "{amount}" marks where the page renders the formatted amount.
     cashDifference: "Difference ({amount}) becomes cash debt.",
@@ -1436,6 +1613,7 @@ const en: Translations = {
     removeGoldLine: "Remove gold payment line",
     addGoldLine: "+ Add gold payment line",
     pickedVsDue: "Picked vs due:",
+    goldLineIncomplete: "Each gold payment line needs a lot and grams above 0. Fill in the red boxes or remove the line.",
     itemsReceived: "Items received",
     addItem: "Add item",
     noItems: "No items yet. Add at least one item the supplier delivered.",
@@ -1484,23 +1662,22 @@ const en: Translations = {
   },
 
   inventoryLedger: {
-    reconcileTitle: "Supplier balance reconciliation",
-    // "{table}" marks where the page renders the table name in monospace.
-    reconcileHelp: "Replays purchases and payments to verify the running {table} projection. Mismatch indicates either a bug or out-of-band data edits.",
+    reconcileTitle: "Check supplier balances",
+    reconcileHelp: "Recomputes what each supplier is owed from their purchases and payments, and compares it with the saved balance. A difference means a bug or a hand edit to the data.",
     alertToggleTitle: "Toggle Discord alert on drift",
     alertOn: "Alert on drift",
     alertOff: "Silent",
     running: "Running…",
-    runReconcile: "Run reconcile",
-    reconcileFailed: "Reconcile failed",
+    runReconcile: "Run check",
+    reconcileFailed: "Check failed",
     allReconciled: "All supplier balances reconcile against purchase + payment history.",
     noAlertNeeded: "(no alert needed)",
     driftsDetected: (n) => `${n} drift${n !== 1 ? "s" : ""} detected.`,
     discordAlerted: "Discord alerted.",
     colSupplier: "Supplier",
     colUnit: "Unit",
-    colStored: "Stored",
-    colComputed: "Computed",
+    colStored: "Saved",
+    colComputed: "Recomputed",
     colDrift: "Drift",
     unitCash: "CASH",
     // The API sends the karat already prefixed ("K21").
@@ -1521,6 +1698,215 @@ const en: Translations = {
     pageSummary: (page, pages, total) => `Page ${page} of ${pages} · ${total} events`,
     prev: "← Prev",
     next: "Next →",
+    events: {
+      STAFF_CREATED: "Staff member added",
+      STAFF_UPDATED: "Staff member edited",
+      STAFF_FORCE_LOGOUT: "Staff member signed out",
+      SETTINGS_CHANGED: "Settings changed",
+      SALE_ON_STALE_RATE_ACK: "Sale on an old gold price",
+      GOLD_RATE_REFRESH_TRIGGERED: "Gold price refreshed",
+      GOLD_RATE_OVERRIDE_SET: "Manual gold price set",
+      GOLD_RATE_OVERRIDE_CLEARED: "Manual gold price removed",
+      CATEGORY_CREATED: "Category added",
+      CATEGORY_UPDATED: "Category edited",
+      CATEGORY_DELETED: "Category deleted",
+      CATEGORY_HARD_DELETED: "Category deleted for good",
+      PRODUCT_CREATED: "Product added",
+      PRODUCT_UPDATED: "Product edited",
+      PRODUCT_DELETED: "Product deleted",
+      PRODUCT_HARD_DELETED: "Product deleted for good",
+      COIN_TYPE_CREATED: "Coin type added",
+      COIN_TYPE_UPDATED: "Coin type edited",
+      OUNCE_TYPE_CREATED: "Ounce type added",
+      OUNCE_TYPE_UPDATED: "Ounce type edited",
+      LOT_CREATED: "Gold lot added",
+      LOT_CONSUMED: "Gold taken from a lot",
+      LOT_DEPLETED: "Gold lot used up",
+      GL_ENTRY_POSTED: "Journal entry posted",
+      GL_PERIOD_CLOSED: "Accounting period closed",
+      GL_PERIOD_REOPENED: "Accounting period reopened",
+      GL_YEAR_CLOSED: "Fiscal year closed",
+      GL_ACCOUNT_CREATED: "Account added",
+      GL_ACCOUNT_UPDATED: "Account edited",
+      MANUAL_ADJUSTMENT: "Manual stock adjustment",
+      COIN_STOCK_ADJUSTED: "Coin stock adjusted",
+      OUNCE_STOCK_ADJUSTED: "Ounce stock adjusted",
+      PRODUCT_STOCK_ADJUSTED: "Product stock adjusted",
+      STOCK_TAKE_STARTED: "Stock-take started",
+      STOCK_TAKE_SUBMITTED: "Stock-take submitted",
+      STOCK_TAKE_LINE_APPROVED: "Stock-take line approved",
+      STOCK_TAKE_LINE_REJECTED: "Stock-take line rejected",
+      STOCK_TAKE_CLOSED: "Stock-take closed",
+      ZAKAT_SNAPSHOT_CREATED: "Zakat snapshot saved",
+      BUYBACK_PURE_GOLD: "Bought scrap gold",
+      BUYBACK_COIN: "Bought a coin from a customer",
+      BUYBACK_OUNCE: "Bought an ounce from a customer",
+      BUYBACK_USED_PRODUCT: "Bought a used piece",
+      MELT: "Melted",
+      POLISH: "Polished for resale",
+      MELT_UNDONE: "Melt undone",
+      SALE_PRODUCT: "Product sold",
+      SALE_COIN: "Coin sold",
+      SALE_OUNCE: "Ounce sold",
+      ORDER_VOID: "Order voided",
+      ORDER_ITEM_REFUND: "Item refunded",
+      ORDER_PAID: "Order paid",
+      ORDER_CANCEL: "Order cancelled",
+      CUSTOMER_UPDATED: "Customer edited",
+      SUPPLIER_CREATED: "Supplier added",
+      SUPPLIER_UPDATED: "Supplier edited",
+      SUPPLIER_BALANCE_CHANGED: "Supplier balance changed",
+      SUPPLIER_PURCHASE: "Purchase from a supplier",
+      SUPPLIER_PAYMENT_CASH: "Cash paid to a supplier",
+      SUPPLIER_PAYMENT_GOLD: "Gold paid to a supplier",
+    },
+    refTypes: {
+      bank_account: "Bank account",
+      category: "Category",
+      coin_type: "Coin type",
+      customer: "Customer",
+      fiscal_year: "Fiscal year",
+      gl_account: "Account",
+      gl_journal_entry: "Journal entry",
+      gl_period: "Accounting period",
+      gold_lot: "Gold lot",
+      gold_rate_history: "Gold price",
+      gold_rate_override: "Manual gold price",
+      order: "Order",
+      order_item: "Order item",
+      ounce_type: "Ounce type",
+      product: "Product",
+      settings: "Settings",
+      stock_take: "Stock-take",
+      stock_take_line: "Stock-take line",
+      supplier: "Supplier",
+      supplier_balance: "Supplier balance",
+      supplier_payment: "Supplier payment",
+      supplier_purchase: "Supplier purchase",
+      user: "Staff member",
+      walkin_buyback: "Buyback",
+      zakat_snapshot: "Zakat snapshot",
+    },
+    fields: {
+      after: "After",
+      before: "Before",
+      amount_grams: "Grams",
+      approved_count: "Approved lines",
+      balance_after: "Balance after",
+      balance_before: "Balance before",
+      buy_price_usd: "Buy price ($)",
+      cancelled_order_number: "Cancelled order",
+      cash_paid_at_creation: "Cash paid upfront",
+      code: "Code",
+      consumer_ref_type: "Used for",
+      cost_basis_consumed_usd: "Cost taken ($)",
+      cost_basis_usd: "Cost ($)",
+      counted_qty: "Counted",
+      delta: "Change",
+      delta_qty: "Quantity change",
+      email: "Email",
+      expected_qty: "Expected",
+      gold_rate_at_sale: "Gold price at sale",
+      grams: "Grams",
+      grams_paid_at_creation_by_karat: "Gold paid upfront",
+      is_active: "Active",
+      items: "Items",
+      items_returned: "Items returned",
+      karat: "Karat",
+      karat_override: "Karat changed by hand",
+      line_count: "Lines",
+      line_total: "Line total",
+      lots_consumed: "Taken from lots",
+      margin_mode: "Margin type",
+      margin_value: "Margin",
+      markup_per_gram: "Markup per gram",
+      name: "Name",
+      name_ar: "Arabic name",
+      name_en: "English name",
+      no_variance_count: "Lines with no difference",
+      notes: "Notes",
+      on_hand_qty: "In stock",
+      order_number: "Order",
+      ounce_code: "Ounce",
+      payment_method: "Payment method",
+      payment_mode: "Paid in",
+      pending_polish: "Waiting for polish",
+      price_mode: "Pricing",
+      product_code: "Product",
+      qty_after: "Quantity after",
+      qty_before: "Quantity before",
+      quantity: "Quantity",
+      quantity_returned: "Quantity returned",
+      rate_24k: "24K gold price",
+      reason: "Reason",
+      ref_type: "Item type",
+      rejected_count: "Rejected lines",
+      remaining_after: "Left in the lot",
+      reversal_of: "Reverses",
+      role: "Role",
+      seller_name: "Seller",
+      seller_phone: "Seller phone",
+      slug: "Link name",
+      source: "Source",
+      status_after: "Status after",
+      status_before: "Status before",
+      stone_value: "Stone value",
+      supplier_name: "Supplier",
+      total_cash_due: "Cash due",
+      total_grams_due_by_karat: "Gold due",
+      total_usd: "Total ($)",
+      total_variance_abs: "Total difference",
+      trade_markup_per_gram: "Supplier markup per gram",
+      unit: "Unit",
+      unit_price: "Unit price",
+      variance: "Difference",
+      variance_count: "Lines with a difference",
+      weight_grams: "Weight (g)",
+      weight_override: "Weight changed by hand",
+    },
+    values: {
+      AVAILABLE: "Available",
+      SOLD: "Sold",
+      MELTED: "Melted",
+      RESERVED: "Reserved",
+      INACTIVE: "Inactive",
+      BUYBACK: "Bought from a customer",
+      MELT: "From melting",
+      SUPPLIER: "From a supplier",
+      SEED: "Opening stock",
+      ADJUSTMENT: "Adjustment",
+      CASH: "Cash",
+      GOLD: "Gold",
+      MIXED: "Mixed",
+      CARD: "Card",
+      CREDIT: "On credit",
+      LOSS: "Loss",
+      THEFT: "Theft",
+      GIFT: "Gift",
+      SAMPLE: "Sample",
+      CORRECTION: "Correction",
+      FORMULA: "By formula",
+      MANUAL: "Manual",
+      PERCENT: "Percent",
+      USD: "Dollars",
+      USD_PER_GRAM: "Dollars per gram",
+      PRODUCT: "Product",
+      COIN: "Coin",
+      OUNCE: "Ounce",
+      PURE_GOLD: "Scrap gold",
+      COIN_STOCK: "Coin stock",
+      OUNCE_STOCK: "Ounce stock",
+      ADMIN: "Admin",
+      CASHIER: "Cashier",
+      ACCOUNTANT: "Accountant",
+      MANAGER: "Manager",
+      SALES: "Sales",
+      payment: "Payment",
+      purchase: "Purchase",
+    },
+    yes: "Yes",
+    no: "No",
+    technicalDetails: "Technical details",
   },
 
   nav: {
@@ -1538,6 +1924,12 @@ const en: Translations = {
     auditLedger: "Audit Ledger",
     accounting: "Accounting",
     settings: "Settings",
+    cashierDesk: "Cashier",
+    customers: "Customers",
+    groupSales: "Sales",
+    groupStock: "Stock",
+    groupPurchasing: "Purchasing",
+    groupFinance: "Finance",
     signOut: "Sign out",
     admin: "Admin",
     openMenu: "Open menu",
@@ -1567,6 +1959,8 @@ const en: Translations = {
     weightG: "Weight (g)",
     costBasisUsd: "Cost basis (USD)",
     notesOptional: "Notes (optional)",
+    lotName: "Lot name (optional)",
+    lotNamePlaceholder: "e.g. Scrap from Ahmad",
     saving: "Saving…",
     createLot: "Create Lot",
     createFailed: "Failed to create lot",
@@ -1718,6 +2112,32 @@ const en: Translations = {
     idleHint: (button) => `Click ${button} to compute the current state.`,
   },
 
+  stockSummary: {
+    tab: "Summary",
+    title: "All your gold",
+    subtitle: "How much you have of each karat. Tap a karat to see every piece.",
+    pieces: (n) => `${n} ${n === 1 ? "piece" : "pieces"}`,
+    karatTitle: (karat) => `${karat}K in stock`,
+    colItem: "Item",
+    colCode: "Code",
+    colQty: "Pieces",
+    colWeight: "Weight",
+    noCategory: "No category",
+    unnamedLot: "Unnamed lot",
+    unnamedUsed: "Used piece",
+    emptyKarat: "Nothing in stock in this karat.",
+    empty: "No gold in stock yet.",
+    as24k: "Everything converted to pure 24K",
+    worth: "worth",
+    staleRate: "Price may be out of date",
+    groups: {
+      coins: "Coins (liras)",
+      ounces: "Ounces (bars)",
+      lots: "Raw gold lots",
+      used: "Used pieces (scrap)",
+    },
+  },
+
   stockAlerts: {
     tab: "Alerts",
     allHealthy: "All stock above thresholds",
@@ -1810,6 +2230,7 @@ const en: Translations = {
     todayRevenue: "Today's Revenue",
     weekRevenue: "7-Day Revenue",
     goldRate24k: "Gold Rate 24K",
+    liveRate: (rate) => `live: ${rate}`,
     usdPerGram: "USD / gram",
     vsLastWeek: "vs last week",
     topSellers: "Top Sellers This Week",
@@ -1965,6 +2386,15 @@ const en: Translations = {
     itemsAppearHere: "Items added will appear here",
     customerOptional: "Customer (optional)",
     customerNamePlaceholder: "Customer name",
+    customerSection: "Customer",
+    customerName: "Name",
+    customerPhone: "Phone",
+    customerEmail: "Email (optional)",
+    customerNotes: "Notes (optional)",
+    customerNotesPlaceholder: "What are they looking for?",
+    customerRequired: "Enter the customer's name and phone to create the order.",
+    returningCustomer: (n) => `Returning customer · ${n} paid order${n === 1 ? "" : "s"}`,
+    useCustomer: (name) => `Use ${name}`,
     paymentMethod: "Payment method",
     paymentMethods: { CASH: "CASH", CARD: "CARD", MIXED: "MIXED", CREDIT: "CREDIT", GOLD: "GOLD" },
     discountPctMax: (max) => `Discount % (max ${max}%)`,
@@ -1972,8 +2402,8 @@ const en: Translations = {
     discountLine: (pct) => `Discount ${pct}%`,
     discount: "Discount",
     processing: "PROCESSING…",
-    addItemsToCheckout: "ADD ITEMS TO CHECKOUT",
-    checkoutTotal: (total) => `CHECKOUT · ${total}`,
+    addItemsToCheckout: "ADD ITEMS TO THE ORDER",
+    checkoutTotal: (total) => `CREATE ORDER · ${total}`,
     perEach: (price) => `${price}/ea`,
     eachAndTotal: (unit, total) => `${unit} ea · ${total}`,
     itemKinds: { COIN: "COIN", OUNCE: "OUNCE" },
@@ -1982,20 +2412,121 @@ const en: Translations = {
     removeItem: (item) => `Remove ${item}`,
     onlyInStock: (n) => `Only ${n} in stock`,
     confirmTitle: "Confirm this order?",
-    confirmHint: "Review the items and quantities before completing the sale.",
+    confirmHint: "Review the items and quantities. The customer pays at the cashier.",
+    priceChanged: "The gold price changed after these items were scanned. Scan each piece again to update its price, so the customer sees the price they will pay.",
+    totalChanged: (shown, today) => `The price changed while you were checking out: the screen showed ${shown}, today's price is ${today}. Refresh and confirm again.`,
     qty: "Qty",
     walkIn: "Walk-in",
     payment: "Payment",
     backToEdit: "Back to edit",
     confirmRateAbove: "CONFIRM THE RATE ABOVE",
-    confirmComplete: "CONFIRM & COMPLETE",
-    saleComplete: "SALE COMPLETE",
-    failed: "Checkout failed",
+    confirmComplete: "CONFIRM & CREATE ORDER",
+    orderCreated: "ORDER CREATED",
+    payAtCashier: "Please pay at the cashier, quoting this order number.",
+    orderNumber: "Order number",
+    collectNow: "Collect payment",
+    failed: "Could not create the order",
     thankYou: (name) => `Thank you, ${name}`,
     items: "Items",
     cashier: "Cashier",
+    createdBy: "Created by",
     newOrder: "+ New Order",
     returningToPos: "Returning to POS in 30 seconds…",
+  },
+
+  cashier: {
+    title: "Cashier",
+    filters: { PENDING: "Pending", COMPLETED: "Paid", CANCELLED: "Cancelled", ALL: "All" },
+    searchPlaceholder: "Order # or customer",
+    searchLabel: "Find an order",
+    emptyPending: "No orders waiting for payment.",
+    empty: "No orders.",
+    loadFailed: "Could not load orders",
+    selectOrder: "Select an order to collect payment.",
+    createdBy: (name, time) => `Created by \u2068${name}\u2069 · ${time}`,
+    paidBy: (name, time) => `Paid · \u2068${name}\u2069 · ${time}`,
+    cancelledBy: (reason) => `Cancelled: ${reason}`,
+    collect: (total) => `COLLECT ${total}`,
+    collecting: "Processing…",
+    payFailed: "Payment could not be recorded",
+    pricedOnOldDay: (date) => `This order was priced on ${date} and gold has moved since. Cancel it and ring it again at today's price.`,
+    paid: "Paid",
+    printReceipt: "Print receipt",
+    cancelOrder: "Cancel order",
+    cancelReason: "Reason for cancelling…",
+    cancelling: "Cancelling…",
+    cancelReasonRequired: "Enter a reason for cancelling.",
+    cancelFailed: "Could not cancel the order",
+    autoRefresh: "Updates automatically",
+    openOrder: (n) => `Open order ${n}`,
+  },
+
+  confirm: {
+    keep: "No, go back",
+    collectTitle: "Collect payment?",
+    collectMessage: (total, method, order, customer) =>
+      `Collect ${total} by ${method} for order ${order}${customer ? ` (${customer})` : ""}. This records the sale.`,
+    collectConfirm: "Yes, collect",
+    cancelTitle: "Cancel this order?",
+    cancelMessage: (order) => `Order ${order} will be cancelled and its items go back to stock. This cannot be undone.`,
+    cancelConfirm: "Yes, cancel order",
+    voidTitle: "Void this order?",
+    voidMessage: (order, total) => `Order ${order} (${total}) will be voided: its stock comes back and the sale is reversed. This cannot be undone.`,
+    voidConfirm: "Yes, void",
+    addStaffTitle: "Create this account?",
+    addStaffMessage: (name, role) => `${name} will be able to sign in as ${role}.`,
+    addStaffConfirm: "Yes, create",
+    roleTitle: "Change role?",
+    roleMessage: (name, role) => `${name} will become ${role} and be signed out on every device.`,
+    roleConfirm: "Yes, change",
+    buybackTitle: "Record this buyback?",
+    buybackMessage: (amount, name) => `Pay ${amount} to ${name}. The gold goes into stock and the cash out is recorded.`,
+    buybackConfirm: "Yes, record",
+    customerSaveTitle: "Save changes?",
+    customerSaveMessage: (name) => `Update the details of ${name}.`,
+    saveConfirm: "Yes, save",
+  },
+
+  customers: {
+    title: "Customers",
+    searchLabel: "Find a customer",
+    searchPlaceholder: "Name, phone or email",
+    sortLabel: "Sort by",
+    sorts: { recent: "Recent", spent: "Top spenders", orders: "Most orders", name: "Name" },
+    colName: "Customer",
+    colPhone: "Phone",
+    colOrders: "Paid orders",
+    colPending: "Pending",
+    colSpent: "Total spent",
+    colLastOrder: "Last order",
+    empty: "No customers yet.",
+    view: "View",
+    loadFailed: "Could not load customers",
+    back: "All customers",
+    since: (date) => `Customer since ${date}`,
+    addedBy: (name) => `added by ${name}`,
+    statPaid: "Paid orders",
+    statSpent: "Total spent",
+    statAvg: "Average order",
+    statPending: "Pending",
+    statCancelled: "Cancelled",
+    statLast: "Last order",
+    interestTitle: "What they are interested in",
+    interestHint: "Bought = paid for and kept. Not bought = on orders left pending or cancelled.",
+    colItem: "Item",
+    colOnOrders: "On orders",
+    colBought: "Bought",
+    colNotBought: "Not bought",
+    noInterest: "Nothing ordered yet.",
+    categoriesTitle: "Categories",
+    karatsTitle: "Karats",
+    ordersTitle: "Orders",
+    noOrders: "No orders yet.",
+    notesTitle: "Notes",
+    noNotes: "No notes.",
+    edit: "Edit",
+    fields: { name: "Name", phone: "Phone", email: "Email", notes: "Notes" },
+    saveFailed: "Could not save the customer",
   },
 
   // NEX-64 slice 5 — printable receipt (sale, supplier purchase, buyback)
@@ -2061,6 +2592,8 @@ const en: Translations = {
     auditNote: "Every override is logged with actor, rate, prior rate, and reason. Reason is mandatory.",
     setOverride: "Set Override",
     setOverrideFailed: "Failed to set override",
+    reasonRequired: "Reason is required (min 3 characters).",
+    overrideConfirm: "Yes, this price is right — set it",
     clearOverrideFailed: "Failed to clear override",
   },
 
@@ -2184,12 +2717,15 @@ const en: Translations = {
     updatePassword: "Update Password",
     passwordsMismatch: "New passwords do not match",
     changePasswordFailed: "Failed to change password",
-    cashiers: "Cashiers",
-    addCashier: "Add Cashier",
-    addCashierFailed: "Failed to add cashier",
+    cashiers: "Staff",
+    addCashier: "Add Staff",
+    addCashierFailed: "Failed to add staff member",
     staffFields: { name: "name", email: "email", password: "password" },
     staffActive: "Active",
     staffDisabled: "Disabled",
+    staffRole: "Role",
+    staffRoles: { CASHIER: "Cashier", SALES: "Showroom" },
+    changeRoleFailed: "Could not change the role",
   },
 
   errors: {
@@ -2220,7 +2756,7 @@ const en: Translations = {
   },
 
   stockTake: {
-    intro: "Physically count coin and ounce stock; submit for review; approve or reject each variance.",
+    intro: "Physically count products, coins and ounce bars; submit for review; approve or reject each variance.",
     introStrong: "Nothing touches inventory until you click Approve on a specific line.",
     starting: "Starting…",
     startNew: "Start new count",
@@ -2296,6 +2832,11 @@ const en: Translations = {
     resNoVariance: "No variance",
     kindCoin: "Coin",
     kindOunce: "Ounce",
+    kindProduct: "Product",
+    products: "Products",
+    productSearchLabel: "Scan or type a product code or name",
+    productHint: "Scan a piece (or type its code or name), then type how many you found.",
+    productNoMatch: (q) => `No product matches "${q}".`,
     rejectedTitle: (n) => `${n} variance${n !== 1 ? "s" : ""} were rejected — inventory stays knowingly different from physical count`,
     rejectedBody: "These differences were physically observed but not corrected in the system. They will continue to surface in Inventory → Reconcile as drift until a future stock-take approves an adjustment or the underlying issue is fixed.",
     approvedTitle: (n) => `${n} approved adjustment${n !== 1 ? "s" : ""}`,
@@ -2320,7 +2861,11 @@ const en: Translations = {
     statRevenue: "Revenue",
     statAvgOrder: "Avg Order Value",
     filterAll: "All",
-    status: { COMPLETED: "completed", PARTIALLY_REFUNDED: "partially refunded", REFUNDED: "refunded", VOIDED: "voided" },
+    status: {
+      PENDING: "pending", COMPLETED: "paid", PARTIALLY_REFUNDED: "partially refunded",
+      REFUNDED: "refunded", VOIDED: "voided", CANCELLED: "cancelled",
+    },
+    colCreatedBy: "Created by",
     colItems: "Items",
     emptySell: "No orders for this period",
     view: "View",
@@ -2337,7 +2882,10 @@ const en: Translations = {
     colPaid: "Paid",
     buybackKind: { PURE_GOLD: "PURE GOLD", COIN: "COIN", OUNCE: "OUNCE", USED_PRODUCT: "USED PRODUCT" },
     emptyBuybacks: "No buybacks for this period",
-    cashierLine: (name) => `Cashier: ${name}`,
+    cashierLine: (name) => `Created by: ${name}`,
+    paidByLine: (name, time) => `Paid · ${name} · ${time}`,
+    notPaidYet: "Not paid yet — waiting at the cashier",
+    cancelledLine: (reason) => `Cancelled before payment: ${reason}`,
     customerLine: (name) => `Customer: ${name}`,
     printReceipt: "Print Receipt",
     voidOrder: "Void Order",
@@ -2411,6 +2959,7 @@ const en: Translations = {
     removePhoto: "Remove",
     saving: "Saving…",
     saveProduct: "Save Product",
+    saveFailed: "Could not save the product.",
     livePreview: "Live Preview",
     productName: "Product name",
     marketRate24k: "24K market rate",
@@ -2438,6 +2987,7 @@ const en: Translations = {
     activate: "Activate",
     deactivate: "Deactivate",
     deleteFailed: "Delete failed",
+    statusFailed: "Could not change the status",
     product: "Product",
     usedProduct: "Used Product",
     used: "Used",
@@ -2478,7 +3028,6 @@ const en: Translations = {
       descriptionOn: "The books for Fawaz El Namel. Every sale, purchase, and payment is recorded here as double-entry accounting. Start with the section you need — each page explains what it's for.",
       descriptionOff: "The books for Fawaz El Namel. Auto-posting is off, so sales are not being written to the books yet — the shop's trading is recorded in the inventory ledger only. An admin can turn it on under Settings › Accounting.",
       descriptionUnknown: "The books for Fawaz El Namel. The server does not report whether sales post here automatically; check Settings › Accounting once that is available.",
-      stateTitle: "Ledger state",
       entriesLabel: "Journal entries",
       chainLabel: "Chain",
       autoPostLabel: "Auto-posting",
@@ -2488,14 +3037,33 @@ const en: Translations = {
       off: "Off",
       notReported: "Not reported by the server",
       openSettings: "Open Settings",
-      groupLedger: "Ledger",
-      groupLedgerDesc: "The core books — accounts, entries, and the balance proof.",
-      groupMoney: "Money",
-      groupMoneyDesc: "Who owes you, who you owe, cash, expenses, and tax.",
+      thisMonth: "This month",
+      couldNotLoad: "Couldn't load",
+      cashTitle: "Cash and bank",
+      cashAccounts: (n) => `In ${n} account${n === 1 ? "" : "s"}`,
+      noCashAccounts: "No cash or bank accounts yet",
+      owedToYou: "Customers owe you",
+      olderThan30: "Older than 30 days",
+      youOwe: "You owe suppliers",
+      goldOwed: "Gold",
+      netProfitMonth: "Net profit this month",
+      incomeTitle: "Income and expenses",
+      revenue: "Sales",
+      cogs: "Cost of goods sold",
+      grossProfit: "Gross profit",
+      opex: "Operating expenses",
+      otherIncome: "Other income and expenses",
+      netProfit: "Net profit",
+      fullIncomeStatement: "Full income statement",
+      topExpenses: "Top expenses",
+      noExpenses: "No expenses recorded this month.",
+      allExpenses: "All expenses",
+      pagesTitle: "All accounting pages",
+      groupCustomers: "Customers",
+      groupSuppliers: "Suppliers",
+      groupBank: "Bank and cash",
       groupReports: "Reports",
-      groupReportsDesc: "Financial statements and health metrics.",
-      groupControls: "Controls",
-      groupControlsDesc: "Locking the books at month- and year-end.",
+      groupAccountant: "Accountant",
       coaTitle: "Chart of Accounts",
       coaDesc: "The master list of accounts money & gold flow through.",
       journalTitle: "Journal Entries",

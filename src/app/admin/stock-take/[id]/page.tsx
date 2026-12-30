@@ -4,7 +4,7 @@ import useSWR from "swr";
 import Link from "next/link";
 import {
   ArrowLeft, ClipboardCheck, Save, ShieldCheck, ShieldAlert,
-  CheckCircle2, XCircle, AlertTriangle, Info, Lock,
+  CheckCircle2, XCircle, AlertTriangle, Info, Lock, Search,
 } from "lucide-react";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
 import { ErrorState } from "@/components/ui/error-state";
@@ -16,7 +16,7 @@ import { Skeleton, TableSkeleton } from "@/components/ui/skeleton";
 import type {
   StockTake, StockTakeLine, StockTakeRefType,
 } from "@/types/stock-take";
-import type { UnitTypeListResponse, UnitType } from "@/types/api";
+import type { UnitTypeListResponse, UnitType, Product, ProductListResponse } from "@/types/api";
 import { describeVariance, type VarianceDescription } from "@/lib/variance";
 
 type StockTakeStrings = Translations["stockTake"];
@@ -200,6 +200,20 @@ function DraftView({ take, onChange }: { take: StockTake; onChange: () => void }
   const coinTypes = coinData?.items ?? [];
   const ounceTypes = ounceData?.items ?? [];
 
+  // Products are too many to list: the operator scans or types a code or name, and counted ones stay on screen.
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const { data: found } = useSWR<ProductListResponse>(
+    search ? `/products?search=${encodeURIComponent(search)}&page_size=20` : null,
+    apiFetcher,
+  );
+  const countedIds = take.lines.filter((l) => l.ref_type === "PRODUCT").map((l) => l.ref_id);
+  const countedProducts = useProductsById(countedIds);
+  const productRows: CountItem[] = [
+    ...countedIds.flatMap((id) => countedProducts.get(id) ?? []),
+    ...(found?.items ?? []).filter((p) => !countedIds.includes(p.id)),
+  ];
+
   // Map of existing lines (so we can show what's already counted in this
   // session and pre-fill the input). Keyed by `${ref_type}:${ref_id}`.
   const lineByKey = useMemo(() => {
@@ -332,6 +346,47 @@ function DraftView({ take, onChange }: { take: StockTake; onChange: () => void }
         onSave={saveLine}
         onRemove={removeLine}
       />
+      <CountTable
+        title={s.products}
+        refType="PRODUCT"
+        types={productRows}
+        counts={counts}
+        setCounts={setCounts}
+        lineByKey={lineByKey}
+        savingKey={savingKey}
+        onSave={saveLine}
+        onRemove={removeLine}
+      >
+        <form
+          className="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSearch(query.trim());
+          }}
+        >
+          <label className="flex-1 min-w-48">
+            <span className="sr-only">{s.productSearchLabel}</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={s.productSearchLabel}
+              className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-gold"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={query.trim() === ""}
+            className="px-3 py-2 bg-gray-800 text-white text-sm rounded hover:bg-black disabled:opacity-50 inline-flex items-center gap-1.5"
+          >
+            <Search className="w-4 h-4" />
+            {t.common.search}
+          </button>
+          <p className="w-full text-xs text-gray-500" role="status">
+            {search && found && found.items.length === 0 ? s.productNoMatch(search) : s.productHint}
+          </p>
+        </form>
+      </CountTable>
 
       <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-5 flex items-start justify-between gap-4">
         <div>
@@ -356,12 +411,15 @@ function DraftView({ take, onChange }: { take: StockTake; onChange: () => void }
   );
 }
 
+type CountItem = Pick<UnitType, "id" | "code" | "name_en" | "on_hand_qty" | "held_qty">;
+
 function CountTable({
-  title, refType, types, counts, setCounts, lineByKey, savingKey, onSave, onRemove,
+  title, refType, types, counts, setCounts, lineByKey, savingKey, onSave, onRemove, children,
 }: {
   title: string;
   refType: StockTakeRefType;
-  types: UnitType[];
+  types: CountItem[];
+  children?: React.ReactNode;
   counts: Record<string, string>;
   setCounts: (c: Record<string, string>) => void;
   lineByKey: Map<string, StockTakeLine>;
@@ -371,14 +429,15 @@ function CountTable({
 }) {
   const { t } = useLang();
   const s = t.stockTake;
-  if (types.length === 0) return null;
+  if (types.length === 0 && !children) return null;
 
   return (
     <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
       <div className="px-5 py-3 border-b border-gray-100 text-sm font-semibold text-gray-800">
         {title}
       </div>
-      <div className="overflow-x-auto">
+      {children}
+      {types.length > 0 && <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-gray-50/50">
             <tr className="text-xs text-gray-400 uppercase tracking-widest font-medium">
@@ -404,7 +463,8 @@ function CountTable({
                   <td className="px-4 py-2 font-mono text-xs">{unit.code}</td>
                   <td className="px-4 py-2 text-gray-700">{unit.name_en}</td>
                   <td className="px-4 py-2 text-end text-gray-800 tabular-nums">
-                    {unit.on_hand_qty}
+                    {/* what the take expects: pieces an unpaid order holds are still in the shop */}
+                    {unit.on_hand_qty + (unit.held_qty ?? 0)}
                   </td>
                   <td className="px-4 py-2">
                     <input
@@ -455,7 +515,7 @@ function CountTable({
             })}
           </tbody>
         </table>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -466,7 +526,7 @@ function CountTable({
 function SubmittedView({ take, onChange }: { take: StockTake; onChange: () => void }) {
   const { t } = useLang();
   const s = t.stockTake;
-  const unitName = useUnitName();
+  const unitName = useUnitName(take.lines);
   // Group lines by resolution status; PENDING surfaces at the top.
   const pending = take.lines.filter((l) => l.resolution === "PENDING");
   const resolved = take.lines.filter((l) => l.resolution !== "PENDING");
@@ -583,7 +643,7 @@ function SubmittedView({ take, onChange }: { take: StockTake; onChange: () => vo
 // CLOSED — read-only, rejected lines loud
 
 function ClosedView({ take }: { take: StockTake }) {
-  const unitName = useUnitName();
+  const unitName = useUnitName(take.lines);
   const { t } = useLang();
   const s = t.stockTake;
   const rejected = take.lines.filter((l) => l.resolution === "REJECTED");
@@ -686,7 +746,7 @@ function VarianceTable({
 }) {
   const { t } = useLang();
   const s = t.stockTake;
-  const unitName = useUnitName();
+  const unitName = useUnitName(lines);
   return (
     <div className="bg-white rounded-lg border border-gray-100 shadow-sm">
       <div className="px-5 py-3 border-b border-gray-100 text-sm font-semibold text-gray-800">
@@ -793,23 +853,40 @@ function KindBadge({ ref_type }: { ref_type: StockTakeRefType }) {
   const { t } = useLang();
   return (
     <span className="px-1.5 py-0.5 bg-gray-100 text-gray-600 uppercase text-[10px] tracking-wide rounded">
-      {ref_type === "COIN_STOCK" ? t.stockTake.kindCoin : t.stockTake.kindOunce}
+      {kindLabel(t.stockTake, ref_type)}
     </span>
   );
 }
 
+function kindLabel(s: StockTakeStrings, ref: StockTakeRefType): string {
+  return ref === "COIN_STOCK" ? s.kindCoin : ref === "OUNCE_STOCK" ? s.kindOunce : s.kindProduct;
+}
+
 function nameForLine(s: StockTakeStrings, l: StockTakeLine, unitName: string): string {
-  return `${l.ref_type === "COIN_STOCK" ? s.kindCoin : s.kindOunce} ${unitName}`;
+  return `${kindLabel(s, l.ref_type)} ${unitName}`;
+}
+
+// The products the lines name, one GET each (a hard delete is refused once a product is counted).
+// shortcut: one request per counted product; add a by-ids endpoint if a count runs to hundreds of products.
+function useProductsById(ids: string[]): Map<string, Product> {
+  const { data } = useSWR<Product[]>(
+    ids.length ? ["stock-take-products", ...ids] : null,
+    () => Promise.all(ids.map((id) => api.get<Product>(`/products/${id}`))),
+  );
+  return useMemo(() => new Map((data ?? []).map((p) => [p.id, p])), [data]);
 }
 
 // A line's coin or bar by name. The list is not filtered by is_active, so a type retired since the
 // count is still named; the short id is the last fallback. SWR shares the two requests across callers.
 // shortcut: first 200 of each list only (as the counting screen), when a shop has more types page it.
-function useUnitName(): (l: StockTakeLine) => string {
+function useUnitName(lines: StockTakeLine[]): (l: StockTakeLine) => string {
   const { data: coins } = useSWR<UnitTypeListResponse>("/coins?page_size=200", apiFetcher);
   const { data: ounces } = useSWR<UnitTypeListResponse>("/ounces?page_size=200", apiFetcher);
+  const products = useProductsById(lines.filter((l) => l.ref_type === "PRODUCT").map((l) => l.ref_id));
   return (l) =>
-    (l.ref_type === "COIN_STOCK" ? coins : ounces)?.items.find((u) => u.id === l.ref_id)?.name_en
+    (l.ref_type === "PRODUCT"
+      ? products.get(l.ref_id)?.name_en
+      : (l.ref_type === "COIN_STOCK" ? coins : ounces)?.items.find((u) => u.id === l.ref_id)?.name_en)
     ?? `${l.ref_id.slice(0, 8)}…`;
 }
 
@@ -826,7 +903,7 @@ function RejectModal({
   const { t } = useLang();
   const s = t.stockTake;
   const expected = line.expected_qty_at_submit ?? 0;
-  const unitName = useUnitName();
+  const unitName = useUnitName([line]);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 

@@ -9,7 +9,7 @@ const nav = vi.hoisted(() => ({ pathname: "/admin/inventory/lots" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
-const HREFS = ["/admin/inventory/lots", "/admin/inventory/buybacks", "/admin/inventory/alerts", "/admin/inventory/reconcile"];
+const HREFS = ["/admin/inventory/summary", "/admin/inventory/lots", "/admin/inventory/buybacks", "/admin/inventory/alerts", "/admin/inventory/reconcile"];
 
 function renderLayout(lang: "en" | "ar") {
   return render(
@@ -31,13 +31,13 @@ beforeEach(() => {
 });
 
 describe("inventory tabs (NEX-64)", () => {
-  it("labels the four tabs in Arabic, in order, with no English left", () => {
+  it("labels the five tabs in Arabic, in order, with no English left", () => {
     const { container } = renderLayout("ar");
     const tabs = screen.getAllByRole("link");
-    expect(tabs.map((tab) => tab.textContent)).toEqual([ar.lots.tab, ar.buybacks.tab, ar.stockAlerts.tab, ar.reconcile.tab]);
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["دفعات الذهب الخالص", "إعادة الشراء", "التنبيهات", "المطابقة"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual([ar.stockSummary.tab, ar.lots.tab, ar.buybacks.tab, ar.stockAlerts.tab, ar.reconcile.tab]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["الملخص", "دفعات الذهب الخالص", "إعادة الشراء", "التنبيهات", "المطابقة"]);
     expect(tabs.map((tab) => tab.getAttribute("href"))).toEqual(HREFS);
-    for (const english of ["Pure Gold Lots", "Buybacks", "Alerts", "Reconcile"]) {
+    for (const english of ["Summary", "Pure Gold Lots", "Buybacks", "Alerts", "Reconcile"]) {
       expect(screen.queryByText(english), english).toBeNull();
     }
     expect(screen.getByRole("navigation").textContent).not.toMatch(/[A-Za-z]/);
@@ -59,7 +59,7 @@ describe("inventory tabs (NEX-64)", () => {
 
   it("keeps the English labels it always had", () => {
     renderLayout("en");
-    expect(screen.getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Pure Gold Lots", "Buybacks", "Alerts", "Reconcile"]);
+    expect(screen.getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Summary", "Pure Gold Lots", "Buybacks", "Alerts", "Reconcile"]);
     expect([en.lots.tab, en.buybacks.tab, en.stockAlerts.tab, en.reconcile.tab]).toEqual(["Pure Gold Lots", "Buybacks", "Alerts", "Reconcile"]);
   });
 });
