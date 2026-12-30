@@ -42,13 +42,14 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 const PAGE_SIZE = 100;
-/** Every active supplier by name, page after page. */
-async function allSuppliers(): Promise<Supplier[]> {
-  const all: Supplier[] = [];
+/** Every item of a paged list, by name. */
+async function allByName<T extends { name: string }>(path: string): Promise<T[]> {
+  const all: T[] = [];
   for (let page = 1; ; page++) {
-    const { items, total } = await apiFetcher<{ items: Supplier[]; total: number }>(`/suppliers?is_active=true&page_size=${PAGE_SIZE}&page=${page}`);
+    const { items, total } = await apiFetcher<{ items: T[]; total: number }>(`${path}page_size=${PAGE_SIZE}&page=${page}`);
     all.push(...items);
-    if (items.length < PAGE_SIZE || all.length >= total) return all.sort((a, b) => a.name.localeCompare(b.name));
+    // !(<), not >=: a backend that does not page yet sends no total, and must not be asked for ever
+    if (items.length < PAGE_SIZE || !(all.length < total)) return all.sort((a, b) => a.name.localeCompare(b.name));
   }
 }
 
@@ -65,9 +66,9 @@ export default function OpeningBalances() {
   const [customers, setCustomers] = useState<CustomerT[]>([]);
   useEffect(() => {
     apiFetcher<Settings>("/settings").then((s) => setAutoPost(s.accounting_auto_post_enabled === true)).catch((e) => setFailure({ err: e, during: "load" }));
-    allSuppliers().then(setSuppliers).catch((e) => setFailure({ err: e, during: "load" }));
+    allByName<Supplier>("/suppliers?is_active=true&").then(setSuppliers).catch((e) => setFailure({ err: e, during: "load" }));
     // USD only until the accountant answers on LBP customers; an LBP customer's invoice would post the amount as LBP.
-    ar.listCustomers().then((r) => setCustomers(r.items.filter((x) => x.currency === "USD"))).catch((e) => setFailure({ err: e, during: "load" }));
+    allByName<CustomerT>("/accounting/ar/customers?").then((xs) => setCustomers(xs.filter((x) => x.currency === "USD"))).catch((e) => setFailure({ err: e, during: "load" }));
   }, []);
   // Not known yet counts as locked: nothing may be typed against live auto-posting.
   const locked = autoPost !== false;
