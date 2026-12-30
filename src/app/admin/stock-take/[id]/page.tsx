@@ -411,7 +411,7 @@ function DraftView({ take, onChange }: { take: StockTake; onChange: () => void }
   );
 }
 
-type CountItem = Pick<UnitType, "id" | "code" | "name_en" | "on_hand_qty">;
+type CountItem = Pick<UnitType, "id" | "code" | "name_en" | "on_hand_qty" | "held_qty">;
 
 function CountTable({
   title, refType, types, counts, setCounts, lineByKey, savingKey, onSave, onRemove, children,
@@ -463,7 +463,8 @@ function CountTable({
                   <td className="px-4 py-2 font-mono text-xs">{unit.code}</td>
                   <td className="px-4 py-2 text-gray-700">{unit.name_en}</td>
                   <td className="px-4 py-2 text-end text-gray-800 tabular-nums">
-                    {unit.on_hand_qty}
+                    {/* what the take expects: pieces an unpaid order holds are still in the shop */}
+                    {unit.on_hand_qty + (unit.held_qty ?? 0)}
                   </td>
                   <td className="px-4 py-2">
                     <input

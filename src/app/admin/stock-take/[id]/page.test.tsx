@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, within, act } from "@testing-library/react";
 import StockTakeDetailPage from "@/app/admin/stock-take/[id]/page";
 import { LanguageProvider } from "@/context/LanguageContext";
+import en from "@/i18n/en";
 import ar from "@/i18n/ar";
 
 const swr = vi.hoisted(() => ({ byKey: {} as Record<string, unknown> }));
@@ -104,6 +105,17 @@ describe("stock-take detail: counting screen in Arabic (NEX-64)", () => {
     const bar = screen.getByLabelText(ar.stockTake.countFor("1oz Bar"));
     expect(lira).toHaveAttribute("type", "number");
     expect(bar).not.toBe(lira);
+  });
+
+  it("System says counts the pieces unpaid orders hold, as the take itself will", () => {
+    renderPage("en", take({}), { "/products?search=RNG-1&page_size=20": { items: [unit({ id: "p1", name_en: "Gold Ring", on_hand_qty: 0, held_qty: 1 })], total: 1 } });
+    swr.byKey["/coins?page_size=200&is_active=true"] = { items: [unit({ on_hand_qty: 2, held_qty: 1 })], total: 1 };
+    fireEvent.change(screen.getByLabelText(en.stockTake.productSearchLabel), { target: { value: "RNG-1" } });
+    fireEvent.click(screen.getByRole("button", { name: en.common.search }));
+    const systemSays = (name: string) => within(screen.getByLabelText(en.stockTake.countFor(name)).closest("tr")!).getAllByRole("cell")[2].textContent;
+    expect(systemSays("Gold Ring")).toBe("1");
+    expect(systemSays("Gold Lira")).toBe("3");
+    expect(systemSays("1oz Bar")).toBe("3"); // nothing held
   });
 
   it("validates in the interface language", () => {

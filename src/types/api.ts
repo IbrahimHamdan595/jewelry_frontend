@@ -57,6 +57,8 @@ export interface Product {
   is_active: boolean;
   // Phase 3 — product quantity
   on_hand_qty: number;
+  /** Pieces unpaid orders took off on_hand_qty. */
+  held_qty?: number;
   min_stock_qty: number | null;
   // Phase 4
   is_used: boolean;
@@ -480,6 +482,8 @@ export interface UnitType {
   margin_mode: MarginMode;
   margin_value: number;
   on_hand_qty: number;
+  /** Pieces unpaid orders took off on_hand_qty. */
+  held_qty?: number;
   min_stock_qty: number | null;
   photo_url: string | null;
   is_active: boolean;
