@@ -64,14 +64,21 @@ export function useScanner(onScan: (code: string) => void) {
       e.preventDefault();
       held = { field, text: (held?.text ?? "") + e.key };
       clearTimeout(timer);
-      timer = setTimeout(release, SCANNER_GAP_MS);
+      // The second, empty wait lets keys that queued up while the page was busy arrive first.
+      timer = setTimeout(() => { timer = setTimeout(release); }, SCANNER_GAP_MS);
     };
 
     const onKey = (e: KeyboardEvent) => {
       // The manual-entry box scans itself on Enter; hearing it here too added the piece twice. Any other field
       // (discount, phone) still lets a scan through, so the piece is added rather than lost.
       if ((e.target as Element | null)?.closest?.("[data-scan-input]")) return;
-      const now = Date.now();
+      // An accent or input method being composed belongs to the browser.
+      if (e.isComposing || e.key === "Dead" || e.key === "Process") {
+        if (held) release();
+        return;
+      }
+      // When the key was pressed, not when it is handled: a busy page handles a scan's keys late.
+      const now = e.timeStamp;
       const gap = now - lastKeyTime;
       if (gap > BURST_GAP_MS || (held && gap >= SCANNER_GAP_MS)) release();
       lastKeyTime = now;

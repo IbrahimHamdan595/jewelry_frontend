@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, fireEvent, act } from "@testing-library/react";
+import { render, fireEvent, createEvent, act } from "@testing-library/react";
 import { useScanner } from "@/hooks/useScanner";
 
 function Harness({ onScan }: { onScan: (c: string) => void }) {
@@ -37,9 +37,11 @@ describe("useScanner", () => {
 });
 
 /** What a browser does with a keydown nobody prevented: the character lands in the field. */
-function press(el: HTMLInputElement, key: string): boolean {
-  const allowed = fireEvent.keyDown(el, { key });
-  if (allowed && key.length === 1) fireEvent.change(el, { target: { value: el.value + key } });
+function press(el: Element, key: string, { at = Date.now(), ...init }: { at?: number; isComposing?: boolean } = {}): boolean {
+  const event = createEvent.keyDown(el, { key, ...init });
+  Object.defineProperty(event, "timeStamp", { value: at }); // when the key was pressed; jsdom's own ignores the fake clock
+  const allowed = fireEvent(el, event);
+  if (allowed && key.length === 1 && el instanceof HTMLInputElement) fireEvent.change(el, { target: { value: el.value + key } });
   return allowed;
 }
 
@@ -74,11 +76,11 @@ describe("useScanner — a scan while a field has focus", () => {
     expect(phone).toHaveValue("03");
   });
 
-  it("human typing lands in the field within 50 ms of each key", () => {
+  it("human typing lands in the field as soon as 50 ms pass without another key", () => {
     const { onScan, phone } = setup();
     press(phone, "0");
     expect(phone).toHaveValue(""); // held: it could still be a scan
-    act(() => { vi.advanceTimersByTime(50); });
+    act(() => { vi.advanceTimersByTime(51); });
     expect(phone).toHaveValue("0");
     keys(phone, "3123456", 150);
     expect(phone).toHaveValue("03123456");
@@ -101,10 +103,37 @@ describe("useScanner — a scan while a field has focus", () => {
     expect(phone).toHaveValue("");
   });
 
+  it("a page that freezes for 80 ms mid-scan still gets one whole code", () => {
+    const { onScan, phone } = setup();
+    let at = Date.now();
+    const scanned = (text: string) => { for (const key of text) press(phone, key, { at: (at += 5) }); };
+    scanned("RNG-2");
+    vi.setSystemTime(Date.now() + 80);
+    act(() => { vi.advanceTimersToNextTimer(); }); // the overdue timer may run before the keys that queued up
+    scanned("1K-0042");
+    press(phone, "Enter", { at: at + 5 });
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(onScan).toHaveBeenCalledExactlyOnceWith("RNG-21K-0042");
+    expect(phone).toHaveValue("");
+  });
+
+  it("an accent being composed is the browser's: not held, and what came before goes in first", () => {
+    const { onScan, phone } = setup();
+    press(phone, "R");
+    expect(press(phone, "Dead")).toBe(true);
+    expect(phone).toHaveValue("R");
+    expect(press(phone, "ê", { isComposing: true })).toBe(true);
+    expect(press(phone, "Process", { isComposing: true })).toBe(true);
+    expect(press(phone, "Enter", { isComposing: true })).toBe(true);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(phone).toHaveValue("Rê");
+    expect(onScan).not.toHaveBeenCalled();
+  });
+
   it("with no field focused, a slower scanner still scans", () => {
     const { onScan } = setup();
-    for (const key of "RNG-21K-0042") { fireEvent.keyDown(document.body, { key }); act(() => { vi.advanceTimersByTime(200); }); }
-    fireEvent.keyDown(document.body, { key: "Enter" });
+    for (const key of "RNG-21K-0042") { press(document.body, key); act(() => { vi.advanceTimersByTime(200); }); }
+    press(document.body, "Enter");
     expect(onScan).toHaveBeenCalledExactlyOnceWith("RNG-21K-0042");
   });
 
