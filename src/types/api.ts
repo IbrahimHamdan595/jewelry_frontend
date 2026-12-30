@@ -104,6 +104,8 @@ export interface OrderItem {
   quantity: number;
   product_code: string;
   product_name: string;
+  /** The item's Arabic name today; null when it has none. */
+  product_name_ar?: string | null;
   karat: Karat;
   weight_grams: number;
   gold_rate_at_sale: number;

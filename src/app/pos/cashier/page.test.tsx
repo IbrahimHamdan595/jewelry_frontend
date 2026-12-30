@@ -205,6 +205,17 @@ describe("cashier desk", () => {
     expect(screen.getByText(en.orders.status.PENDING, { selector: "span" })).toHaveClass("text-sky-300");
   });
 
+  it.each([
+    ["ar", "خاتم ذهب", "خاتم ذهب"],
+    ["ar", null, "Gold Ring"],
+    ["en", "خاتم ذهب", "Gold Ring"],
+  ] as const)("names the piece in the interface language when it has such a name (%s, %s)", (lang, product_name_ar, shown) => {
+    swr.byKey["/orders/o1"] = { ...order, items: [{ ...line, product_name_ar }] };
+    renderPage(lang);
+    openFirst((lang === "ar" ? ar : en) as typeof en);
+    expect(within(screen.getByRole("main")).getByText(shown)).toBeInTheDocument();
+  });
+
   it("an empty queue says so", () => {
     swr.byKey.list = { items: [], total: 0, total_revenue: "0", avg_order_value: "0" };
     renderPage();

@@ -185,7 +185,7 @@ export default function CashierPage() {
 }
 
 function OrderPanel({ orderId, onChanged, onPaid }: { orderId: string; onChanged: () => void; onPaid: (id: string) => void }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const c = t.cashier;
   const { formatDateTime } = useFormat();
   const { data: order, error, isValidating, mutate } = useSWR<Order>(`/orders/${orderId}`, apiFetcher);
@@ -283,7 +283,7 @@ function OrderPanel({ orderId, onChanged, onPaid }: { orderId: string; onChanged
         {order.items.map((it) => (
           <li key={it.id} className="flex items-center justify-between gap-4 px-4 py-3">
             <div className="min-w-0">
-              <div className="text-pos-cream text-sm truncate">{it.product_name}</div>
+              <div className="text-pos-cream text-sm truncate">{(lang === "ar" && it.product_name_ar) || it.product_name}</div>
               <div className="text-pos-gray/70 text-[11px] font-mono mt-0.5">
                 <Ltr>{it.product_code}</Ltr> · <Ltr>{it.karat}</Ltr> · <Ltr>{Number(it.weight_grams)}</Ltr>{t.dashboard.grams}
               </div>
