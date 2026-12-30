@@ -2408,7 +2408,7 @@ const en: Translations = {
     onlyInStock: (n) => `Only ${n} in stock`,
     confirmTitle: "Confirm this order?",
     confirmHint: "Review the items and quantities. The customer pays at the cashier.",
-    priceChanged: "The gold price changed after these items were scanned. Remove them and scan again, so the customer sees the price they will pay.",
+    priceChanged: "The gold price changed after these items were scanned. Scan each piece again to update its price, so the customer sees the price they will pay.",
     qty: "Qty",
     walkIn: "Walk-in",
     payment: "Payment",

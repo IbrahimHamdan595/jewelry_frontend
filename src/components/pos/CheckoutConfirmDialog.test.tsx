@@ -193,4 +193,10 @@ describe("CheckoutConfirmDialog — a price changed since the scan", () => {
     expect(screen.getByText(ar.checkout.priceChanged)).toBeInTheDocument();
     expect(screen.getAllByRole("button").at(-1)).toBeDisabled();
   });
+
+  it("the message asks for a rescan only: removing the piece first is no longer needed", () => {
+    expect(en.checkout.priceChanged).toBe("The gold price changed after these items were scanned. Scan each piece again to update its price, so the customer sees the price they will pay.");
+    expect(ar.checkout.priceChanged).toContain("امسح كل قطعة من جديد");
+    expect(ar.checkout.priceChanged).not.toContain("احذف");
+  });
 });
