@@ -38,7 +38,9 @@ export default function DashboardPage() {
   const weekDelta = weekRevenue !== null && prevWeekRevenue !== null && prevWeekRevenue > 0
     ? ((weekRevenue - prevWeekRevenue) / prevWeekRevenue * 100).toFixed(1)
     : null;
-  const goldRate24k = toFiniteNumber(data.gold_rate_24k);
+  // The rate the stock value used (an override when one is active); gold_rate_24k is the feed's last rate.
+  const goldRate24k = toFiniteNumber(data.inventory_value.rate_24k);
+  const liveRate24k = toFiniteNumber(data.gold_rate_24k);
   const coinsUsd = toFiniteNumber(data.inventory_value.coins_usd);
   const ouncesUsd = toFiniteNumber(data.inventory_value.ounces_usd);
   const coinsAndOuncesUsd = coinsUsd !== null && ouncesUsd !== null ? coinsUsd + ouncesUsd : null;
@@ -79,6 +81,9 @@ export default function DashboardPage() {
             {goldRate24k ? formatRate(goldRate24k) : MISSING_AMOUNT}
           </div>
           <div className="text-white/40 text-xs mt-1">{t.dashboard.usdPerGram}</div>
+          {goldRate24k && liveRate24k && liveRate24k !== goldRate24k ? (
+            <div className="text-white/60 text-xs mt-1">{t.dashboard.liveRate(formatRate(liveRate24k))}</div>
+          ) : null}
         </div>
       </div>
 

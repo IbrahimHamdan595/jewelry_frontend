@@ -524,6 +524,7 @@ export interface Translations {
     todayRevenue: string;
     weekRevenue: string;
     goldRate24k: string;
+    liveRate: (rate: string) => string;
     usdPerGram: string;
     vsLastWeek: string;
     topSellers: string;
@@ -2226,6 +2227,7 @@ const en: Translations = {
     todayRevenue: "Today's Revenue",
     weekRevenue: "7-Day Revenue",
     goldRate24k: "Gold Rate 24K",
+    liveRate: (rate) => `live: ${rate}`,
     usdPerGram: "USD / gram",
     vsLastWeek: "vs last week",
     topSellers: "Top Sellers This Week",
