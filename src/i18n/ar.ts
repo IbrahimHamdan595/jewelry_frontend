@@ -1116,7 +1116,6 @@ const ar: Translations = {
     setOverride: "تعيين التجاوز",
     setOverrideFailed: "تعذّر تعيين التجاوز",
     reasonRequired: "السبب مطلوب (3 أحرف على الأقل).",
-    overrideFar: "هذا السعر يبعد أكثر من 20% عن السعر الحالي. تأكد أنك كتبته صحيحاً (لغرام عيار 24، وليس للأونصة).",
     overrideConfirm: "نعم، السعر صحيح — طبّقه",
     clearOverrideFailed: "تعذّرت إزالة التجاوز",
   },

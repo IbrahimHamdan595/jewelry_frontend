@@ -35,8 +35,8 @@ export default function GoldPricePage() {
   const [overrideInput, setOverrideInput] = useState("");
   const [reasonInput, setReasonInput] = useState("");
   const [overrideError, setOverrideError] = useState<string | null>(null);
-  // the backend refuses a rate far from the live one (a typo); the admin can still confirm it
-  const [needsConfirm, setNeedsConfirm] = useState(false);
+  // the backend refuses a rate far from the live one (a typo) in a sentence naming both; the admin can still confirm it
+  const [confirmReason, setConfirmReason] = useState<string | null>(null);
   const [chartHeight, setChartHeight] = useState(520);
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export default function GoldPricePage() {
 
   async function handleSetOverride(confirm = false) {
     setOverrideError(null);
-    setNeedsConfirm(false);
+    setConfirmReason(null);
     if (!overrideInput) return;
     if (reasonInput.trim().length < 3) {
       setOverrideError(gp.reasonRequired);
@@ -89,7 +89,7 @@ export default function GoldPricePage() {
       setOverrideInput("");
       setReasonInput("");
     } catch (e) {
-      if (e instanceof ApiError && e.status === 422 && e.serverMessage) setNeedsConfirm(true);
+      if (e instanceof ApiError && e.status === 422 && e.serverMessage) setConfirmReason(e.serverMessage);
       else setOverrideError(errorMessage(e, gp.setOverrideFailed));
     }
   }
@@ -238,7 +238,7 @@ export default function GoldPricePage() {
             type="number"
             step="0.01"
             value={overrideInput}
-            onChange={(e) => { setOverrideInput(e.target.value); setNeedsConfirm(false); }}
+            onChange={(e) => { setOverrideInput(e.target.value); setConfirmReason(null); }}
             placeholder={gp.ratePlaceholder}
             aria-label={gp.rateInputLabel}
             className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-gold"
@@ -258,9 +258,9 @@ export default function GoldPricePage() {
           {overrideError && (
             <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2">{overrideError}</p>
           )}
-          {needsConfirm && (
+          {confirmReason && (
             <div role="alert" className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded p-2 space-y-2">
-              <p>{gp.overrideFar}</p>
+              <p>{confirmReason}</p>
               <button onClick={() => handleSetOverride(true)} className="font-semibold underline hover:no-underline">{gp.overrideConfirm}</button>
             </div>
           )}

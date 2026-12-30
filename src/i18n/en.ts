@@ -898,7 +898,6 @@ export interface Translations {
     auditNote: string;
     setOverride: string;
     setOverrideFailed: string;
-    overrideFar: string;
     reasonRequired: string;
     overrideConfirm: string;
     clearOverrideFailed: string;
@@ -2594,7 +2593,6 @@ const en: Translations = {
     setOverride: "Set Override",
     setOverrideFailed: "Failed to set override",
     reasonRequired: "Reason is required (min 3 characters).",
-    overrideFar: "This price is more than 20% away from the live price. Check you typed it right (per gram of 24K, not per ounce).",
     overrideConfirm: "Yes, this price is right — set it",
     clearOverrideFailed: "Failed to clear override",
   },
