@@ -3,28 +3,26 @@ import { ShoppingCart } from "lucide-react";
 import { CartItem } from "./CartItem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CustomerFields, customerReady, type CustomerDraft } from "./CustomerFields";
 import { formatUSD } from "@/lib/utils";
 import { useCart } from "@/hooks/useCart";
 import { useLang } from "@/context/LanguageContext";
-import type { PaymentMethod } from "@/types/api";
-
-const PAYMENT_METHODS: PaymentMethod[] = ["CASH", "CARD", "MIXED"];
 
 interface Props {
-  customerName: string;
-  onCustomerNameChange: (v: string) => void;
+  customer: CustomerDraft;
+  onCustomerChange: (c: CustomerDraft) => void;
   onCheckout: () => void;
   checkingOut: boolean;
 }
 
 export function CheckoutPanel({
-  customerName,
-  onCustomerNameChange,
+  customer,
+  onCustomerChange,
   onCheckout,
   checkingOut,
 }: Props) {
   const {
-    items, removeItem, updateQuantity, paymentMethod, setPaymentMethod, subtotal, vat, total,
+    items, removeItem, updateQuantity, subtotal, vat, total,
     vatPercent, maxDiscountPercent, discountPercent, setDiscountPercent, discountAmount,
   } = useCart();
   const { t } = useLang();
@@ -65,40 +63,12 @@ export function CheckoutPanel({
       <div className="border-t border-white/10 px-6 py-5 space-y-4 shrink-0 bg-pos-bg/60">
         {/* Inputs sit inside their labels (NEX-64): a click on the text focuses
             the field and a screen reader announces it by name. */}
-        <label className="block">
-          <span className="text-pos-gray text-[10px] uppercase tracking-widest mb-1.5 block">
-            {t.checkout.customerOptional}
-          </span>
-          <Input
-            dark
-            value={customerName}
-            onChange={(e) => onCustomerNameChange(e.target.value)}
-            placeholder={t.checkout.customerNamePlaceholder}
-          />
-        </label>
+        {/* Who the customer is: required on every order, so the owner can
+            follow each customer's orders and interests. */}
+        <CustomerFields value={customer} onChange={onCustomerChange} />
 
-        {/* A group of buttons has no single control to label: fieldset + legend. */}
-        <fieldset className="m-0 min-w-0 border-0 p-0">
-          <legend className="text-pos-gray text-[10px] uppercase tracking-widest mb-1.5 block">
-            {t.checkout.paymentMethod}
-          </legend>
-          <div className="grid grid-cols-3 gap-2">
-            {PAYMENT_METHODS.map((p) => (
-              <button
-                key={p}
-                onClick={() => setPaymentMethod(p)}
-                className={`py-2.5 rounded text-xs font-medium border transition-colors ${
-                  paymentMethod === p
-                    ? "bg-gold border-gold text-pos-bg"
-                    : "border-white/15 text-pos-gray hover:border-white/30 hover:text-pos-cream"
-                }`}
-              >
-                {t.checkout.paymentMethods[p]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
+        {/* No payment method here: the order is created PENDING and the cashier
+            records how the customer paid when they collect (/pos/cashier). */}
         {maxDiscountPercent > 0 && (
           <label className="block">
             <span className="text-pos-gray text-[10px] uppercase tracking-widest mb-1.5 block">
@@ -142,10 +112,13 @@ export function CheckoutPanel({
           </div>
         </div>
 
+        {items.length > 0 && !customerReady(customer) && (
+          <p className="text-pos-gray text-[11px]">{t.checkout.customerRequired}</p>
+        )}
         <Button
           className="w-full py-4 text-sm tracking-widest"
           onClick={onCheckout}
-          disabled={checkingOut || items.length === 0}
+          disabled={checkingOut || items.length === 0 || !customerReady(customer)}
         >
           {checkingOut
             ? t.checkout.processing

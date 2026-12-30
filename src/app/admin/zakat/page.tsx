@@ -7,15 +7,13 @@ import { ErrorState, RetryButton } from "@/components/ui/error-state";
 import { useLang } from "@/context/LanguageContext";
 import { useFormat } from "@/hooks/useFormat";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
-import { formatUSD } from "@/lib/utils";
+import { formatGrams, formatUSD } from "@/lib/utils";
 import type { ZakatSnapshot, ZakatSnapshotList, ZakatSummary } from "@/types/zakat";
 
 // ── formatting helpers ────────────────────────────────────────────────────────
 // Money goes through formatUSD and dates through useFormat(), like the rest of
 // the app. Weights are pinned to the same digits and separators as the money
 // beside them, instead of whatever the viewer's browser locale would print.
-const grams = (n: string | number, dp = 3) =>
-  Number(n).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
 
 function todayISO(): string {
   const d = new Date();
@@ -156,7 +154,7 @@ export default function ZakatPage() {
         <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-5">
           <div className="text-xs text-gray-400 uppercase tracking-widest">{z.totalAuCardTitle}</div>
           <div className="text-3xl font-semibold text-gray-800 mt-2">
-            {grams(summary.holdings.total_au_grams)} <span className="text-base text-gray-400">{t.dashboard.grams}</span>
+            {formatGrams(summary.holdings.total_au_grams)} <span className="text-base text-gray-400">{t.dashboard.grams}</span>
           </div>
           <div className="text-xs text-gray-500 mt-3 flex justify-between">
             <span>{z.cashValue}</span>
@@ -184,7 +182,7 @@ export default function ZakatPage() {
         <div className="bg-white rounded-lg border border-gold/30 shadow-sm p-5">
           <div className="text-xs text-gold uppercase tracking-widest">{z.zakatDueCardTitle}</div>
           <div className="text-3xl font-semibold text-gray-800 mt-2">
-            {grams(summary.zakat_au_grams)} <span className="text-base text-gray-400">{t.dashboard.grams}</span>
+            {formatGrams(summary.zakat_au_grams)} <span className="text-base text-gray-400">{t.dashboard.grams}</span>
           </div>
           <div className="text-xs text-gray-500 mt-3 flex justify-between">
             <span>{z.zakatDueCash}</span>
@@ -199,7 +197,7 @@ export default function ZakatPage() {
         <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-5">
           <div className="text-xs text-gray-400 uppercase tracking-widest">{z.nisabCardTitle}</div>
           <div className="text-3xl font-semibold text-gray-800 mt-2">
-            {grams(summary.nisab_grams)} <span className="text-base text-gray-400">{t.dashboard.grams}</span>
+            {formatGrams(summary.nisab_grams)} <span className="text-base text-gray-400">{t.dashboard.grams}</span>
           </div>
           <div
             className={`text-xs mt-3 inline-flex items-center gap-1.5 px-2 py-1 rounded ${
@@ -243,13 +241,13 @@ export default function ZakatPage() {
               {summary.holdings.by_karat.map((b) => (
                 <tr key={b.karat} className="hover:bg-gray-50/50">
                   <td className="px-5 py-2.5 font-medium text-gray-800">{b.karat}</td>
-                  <td className="px-3 py-2.5 text-end text-gray-700">{grams(b.grams_by_source.products)}</td>
-                  <td className="px-3 py-2.5 text-end text-gray-700">{grams(b.grams_by_source.coins)}</td>
-                  <td className="px-3 py-2.5 text-end text-gray-700">{grams(b.grams_by_source.ounces)}</td>
-                  <td className="px-3 py-2.5 text-end text-gray-700">{grams(b.grams_by_source.lots)}</td>
-                  <td className="px-3 py-2.5 text-end text-gray-700">{b.grams_by_source.used === undefined ? "—" : grams(b.grams_by_source.used)}</td>
-                  <td className="px-3 py-2.5 text-end text-gray-800 font-medium">{grams(b.total_weight_grams)}</td>
-                  <td className="px-5 py-2.5 text-end text-gold font-semibold">{grams(b.au_grams)}</td>
+                  <td className="px-3 py-2.5 text-end text-gray-700">{formatGrams(b.grams_by_source.products)}</td>
+                  <td className="px-3 py-2.5 text-end text-gray-700">{formatGrams(b.grams_by_source.coins)}</td>
+                  <td className="px-3 py-2.5 text-end text-gray-700">{formatGrams(b.grams_by_source.ounces)}</td>
+                  <td className="px-3 py-2.5 text-end text-gray-700">{formatGrams(b.grams_by_source.lots)}</td>
+                  <td className="px-3 py-2.5 text-end text-gray-700">{b.grams_by_source.used === undefined ? "—" : formatGrams(b.grams_by_source.used)}</td>
+                  <td className="px-3 py-2.5 text-end text-gray-800 font-medium">{formatGrams(b.total_weight_grams)}</td>
+                  <td className="px-5 py-2.5 text-end text-gold font-semibold">{formatGrams(b.au_grams)}</td>
                 </tr>
               ))}
             </tbody>
@@ -257,7 +255,7 @@ export default function ZakatPage() {
               <tr className="border-t border-gray-200 text-sm font-semibold">
                 <td className="px-5 py-3 text-gray-800">{z.grandTotal}</td>
                 <td colSpan={6} aria-hidden="true" />
-                <td className="px-5 py-3 text-end text-gold">{grams(summary.holdings.total_au_grams)}</td>
+                <td className="px-5 py-3 text-end text-gold">{formatGrams(summary.holdings.total_au_grams)}</td>
               </tr>
             </tfoot>
           </table>
@@ -326,8 +324,8 @@ export default function ZakatPage() {
                     <td className="px-3 py-2.5 text-gray-500 text-xs">
                       {formatDateTime(s.taken_at)}
                     </td>
-                    <td className="px-3 py-2.5 text-end text-gray-700">{grams(s.total_au_grams)}</td>
-                    <td className="px-3 py-2.5 text-end text-gold font-medium">{grams(s.zakat_au_grams)}</td>
+                    <td className="px-3 py-2.5 text-end text-gray-700">{formatGrams(s.total_au_grams)}</td>
+                    <td className="px-3 py-2.5 text-end text-gold font-medium">{formatGrams(s.zakat_au_grams)}</td>
                     <td className="px-3 py-2.5 text-end text-gold font-medium">{formatUSD(s.zakat_value_usd)}</td>
                     <td className="px-3 py-2.5 text-end text-gray-600">{formatUSD(s.gold_rate_24k_usd_per_gram)}</td>
                     <td className="px-3 py-2.5 text-xs">
@@ -336,7 +334,7 @@ export default function ZakatPage() {
                       </span>
                     </td>
                     <td className="px-5 py-2.5 text-gray-600">
-                      {grams(s.nisab_grams_used)}{" "}
+                      {formatGrams(s.nisab_grams_used)}{" "}
                       {s.meets_nisab ? (
                         <span className="text-emerald-600">{"✓"}</span>
                       ) : (

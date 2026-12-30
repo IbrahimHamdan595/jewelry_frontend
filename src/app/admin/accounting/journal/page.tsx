@@ -9,6 +9,7 @@ import { SectionCard } from "@/components/accounting/SectionCard";
 import { DataTable } from "@/components/accounting/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { KARATS } from "@/lib/utils";
 
 const SELECT = "border border-gray-200 rounded px-3 py-2.5 text-sm bg-white focus:border-gold focus:outline-none";
 
@@ -26,7 +27,7 @@ const EMPTY: Row = {
   money_debit: "", money_credit: "",
   metal_debit_grams: "", metal_credit_grams: "", karat: "",
 };
-const KARATS = ["", "K18", "K21", "K22", "K24"];
+const KARAT_CHOICES = ["", ...KARATS];
 const CURRENCIES = ["USD", "LBP"];
 
 export default function Journal() {
@@ -174,7 +175,7 @@ export default function Journal() {
                     </td>
                     <td className="px-2 py-1.5">
                       <select value={r.karat} onChange={(e) => setRow(i, { karat: e.target.value })} aria-label={a.colKarat} className={SELECT}>
-                        {KARATS.map((k) => <option key={k} value={k}>{k || "—"}</option>)}
+                        {KARAT_CHOICES.map((k) => <option key={k} value={k}>{k || "—"}</option>)}
                       </select>
                     </td>
                     <td className="px-2 py-1.5"><Input value={r.metal_debit_grams} onChange={(e) => setRow(i, { metal_debit_grams: e.target.value })} aria-label={a.colGramsDr} className="w-24 text-end" /></td>

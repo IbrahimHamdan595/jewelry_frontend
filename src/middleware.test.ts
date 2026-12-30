@@ -69,12 +69,26 @@ describe("route middleware", () => {
     }
   });
 
-  it("CASHIER is sent to the POS from all of /admin", async () => {
+  it("CASHIER is sent to the cashier desk from all of /admin", async () => {
     const t = await tokenFor("CASHIER");
     for (const p of ["/admin/dashboard", "/admin/accounting/journal", "/admin/settings"]) {
-      expect((await run(p, t)).to?.pathname, p).toBe("/pos");
+      expect((await run(p, t)).to?.pathname, p).toBe("/pos/cashier");
     }
     expect(pass(await run("/pos", t))).toBe(true);
+    expect(pass(await run("/pos/cashier", t))).toBe(true);
+  });
+
+  it("SALES (showroom) keeps to the till: the cashier desk, buybacks, receipts and /admin send it back", async () => {
+    const t = await tokenFor("SALES");
+    expect(pass(await run("/pos", t))).toBe(true);
+    expect(pass(await run("/pos/confirmation/o1", t))).toBe(true);
+    for (const p of ["/pos/cashier", "/pos/buyback", "/pos/receipt/o1", "/pos/buyback-receipt/b1", "/admin/dashboard", "/admin/orders"]) {
+      expect((await run(p, t)).to?.pathname, p).toBe("/pos");
+    }
+  });
+
+  it("the accountant is sent home from the cashier desk", async () => {
+    expect((await run("/pos/cashier", await tokenFor("ACCOUNTANT"))).to?.pathname).toBe("/admin/accounting");
   });
 
   it("a missing token goes to /login and remembers the deep link", async () => {
@@ -187,7 +201,7 @@ describe("RS256 verification (NEX-54)", () => {
 
     const cashier = await tokenFor("CASHIER", rs);
     for (const p of ["/admin/dashboard", "/admin/accounting/journal", "/admin/settings"]) {
-      expect((await run(p, cashier, mw)).to?.pathname, p).toBe("/pos");
+      expect((await run(p, cashier, mw)).to?.pathname, p).toBe("/pos/cashier");
     }
     expect(pass(await run("/pos", cashier, mw))).toBe(true);
   });
@@ -205,7 +219,7 @@ describe("RS256 verification (NEX-54)", () => {
     const mw = await load({ publicKey: pem });
     const versioned = await tokenFor("CASHIER", { ...rs, claims: { token_version: 3 } });
     expect(pass(await run("/pos", versioned, mw))).toBe(true);
-    expect((await run("/admin/dashboard", versioned, mw)).to?.pathname).toBe("/pos");
+    expect((await run("/admin/dashboard", versioned, mw)).to?.pathname).toBe("/pos/cashier");
   });
 
   it("rejects HS256 once only the public key is configured", async () => {
@@ -557,7 +571,7 @@ describe("route gating by matcher (NEX-64)", () => {
 
   it("the role gate applies to dotted paths too", async () => {
     const cashier = await tokenFor("CASHIER");
-    expect((await run("/admin/products/a.b", cashier)).to?.pathname).toBe("/pos");
+    expect((await run("/admin/products/a.b", cashier)).to?.pathname).toBe("/pos/cashier");
     expect(pass(await run("/pos/receipt/x.pdf", cashier))).toBe(true);
     const accountant = await tokenFor("ACCOUNTANT");
     expect((await run("/admin/products/a.b", accountant)).to?.pathname).toBe("/admin/accounting");

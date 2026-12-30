@@ -4,7 +4,7 @@ import useSWR from "swr";
 import { Plus, Pencil, Sliders, DollarSign, ToggleLeft, ToggleRight, Image as ImageIcon } from "lucide-react";
 import { apiFetcher, api, uploadFile, errorMessage } from "@/lib/api-client";
 import { ErrorRow } from "@/components/ui/error-state";
-import { formatRate, formatUSD } from "@/lib/utils";
+import { formatGrams, formatRate, formatUSD, KARATS } from "@/lib/utils";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Ltr } from "@/components/shared/Ltr";
 import { useLang } from "@/context/LanguageContext";
@@ -17,7 +17,6 @@ import type {
   AdjustmentReason,
 } from "@/types/api";
 
-const KARATS: Karat[] = ["K18", "K21", "K22", "K24"];
 const REASONS: AdjustmentReason[] = ["LOSS", "THEFT", "GIFT", "SAMPLE", "CORRECTION"];
 
 interface Props {
@@ -182,7 +181,7 @@ export function UnitCatalog({ resource, adjustmentTarget }: Props) {
                       </span>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-gray-700">
-                      {Number(row.weight_grams).toFixed(3)}g
+                      {formatGrams(row.weight_grams)}g
                     </td>
                     <td className="px-4 py-3 text-xs text-gray-700">
                       <div>

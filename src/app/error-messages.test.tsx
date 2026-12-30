@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import LoginPage from "@/app/(auth)/login/page";
 import SuppliersPage from "@/app/admin/suppliers/page";
 import GoldPricePage from "@/app/admin/gold-price/page";
@@ -53,6 +53,11 @@ beforeEach(() => {
   sessionStorage.clear();
   window.history.replaceState({}, "", "/login");
 });
+
+/** Answer "yes" to the "are you sure?" popup (its second button), in any language. */
+function answerYes() {
+  fireEvent.click(within(screen.getByRole("alertdialog")).getAllByRole("button")[1]);
+}
 
 describe("sign-in errors in Arabic", () => {
   async function submit() {
@@ -168,6 +173,7 @@ describe("a failed buyback in Arabic", () => {
     fireEvent.change(screen.getByLabelText(b.phone), { target: { value: "+96170000000" } });
     fireEvent.change(screen.getByLabelText(ar.products.weightGrams), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: b.record }));
+    answerYes();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   }
 
@@ -189,6 +195,7 @@ describe("a failed buyback in Arabic", () => {
       fireEvent.change(screen.getByLabelText(b.phone), { target: { value: "+96170000000" } });
       fireEvent.change(screen.getByLabelText(ar.products.weightGrams), { target: { value: "5" } });
       fireEvent.click(screen.getByRole("button", { name: b.record }));
+      answerYes();
       expect(await screen.findByText(message)).toBeInTheDocument();
       view.unmount();
     }

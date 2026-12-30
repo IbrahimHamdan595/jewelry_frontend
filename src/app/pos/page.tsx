@@ -11,6 +11,7 @@ import { GoldRateCard } from "@/components/shared/GoldRateCard";
 import { PosModeTabs } from "@/components/pos/PosModeTabs";
 import { AddUnitDialog } from "@/components/pos/AddUnitDialog";
 import { CheckoutConfirmDialog } from "@/components/pos/CheckoutConfirmDialog";
+import { EMPTY_CUSTOMER, customerReady, type CustomerDraft } from "@/components/pos/CustomerFields";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { TodayInBeirut } from "@/components/shared/TodayInBeirut";
 import { api, errorMessage, staleRateError } from "@/lib/api-client";
@@ -30,7 +31,7 @@ export default function POSPage() {
   }, []);
 
   const {
-    items, paymentMethod, addItem, clear, discountPercent,
+    items, addItem, clear, discountPercent,
     subtotal, vat, total, vatPercent, discountAmount,
   } = useCart();
   // Only the re-fetch is needed here — the confirm dialog owns the guard state
@@ -41,7 +42,7 @@ export default function POSPage() {
   const [checkingOut, setCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [customerName, setCustomerName] = useState("");
+  const [customer, setCustomer] = useState<CustomerDraft>(EMPTY_CUSTOMER);
   const [addUnit, setAddUnit] = useState<"COIN" | "OUNCE" | null>(null);
 
   async function handleSignOut() {
@@ -101,7 +102,7 @@ export default function POSPage() {
   useScanner(handleScan);
 
   function handleCheckout() {
-    if (items.length === 0) return;
+    if (items.length === 0 || !customerReady(customer)) return;
     setConfirming(true);
   }
 
@@ -120,13 +121,23 @@ export default function POSPage() {
           }
           return { item_kind: "PRODUCT", product_id: i.productId, quantity: i.quantity };
         }),
-        payment_method: paymentMethod,
-        customer_name: customerName || null,
+        // No payment_method: the order is PENDING until the cashier collects.
+        customer_name: customer.name.trim(),
+        // Always the details: the server matches a returning customer by phone
+        // (and adds any new email / notes to what it already has).
+        customer: {
+          name: customer.name.trim(),
+          phone: customer.phone.trim(),
+          email: customer.email.trim() || null,
+          notes: customer.notes.trim() || null,
+        },
         discount_percent: discountPercent || 0,
         stale_rate_ack: ack ?? null,
       });
       clear();
       setConfirming(false);
+      // Clear the customer too: the next order is for the next customer.
+      setCustomer(EMPTY_CUSTOMER);
       router.push(`/pos/confirmation/${order.id}`);
     } catch (err) {
       // The server is the enforcement point. A 409 can arrive without the dialog
@@ -219,8 +230,8 @@ export default function POSPage() {
 
         <main className="flex-1 flex flex-col overflow-hidden">
           <CheckoutPanel
-            customerName={customerName}
-            onCustomerNameChange={setCustomerName}
+            customer={customer}
+            onCustomerChange={setCustomer}
             onCheckout={handleCheckout}
             checkingOut={checkingOut}
           />
@@ -244,8 +255,9 @@ export default function POSPage() {
         discountPercent={discountPercent}
         discountAmount={discountAmount}
         total={total}
-        paymentMethod={paymentMethod}
-        customerName={customerName}
+        customerName={customer.name.trim()}
+        customerPhone={customer.phone.trim()}
+        returningOrders={customer.match ? customer.match.paid_orders : null}
         submitting={checkingOut}
         error={checkoutError}
         onConfirm={submitOrder}

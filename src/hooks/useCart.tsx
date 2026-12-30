@@ -1,9 +1,9 @@
 "use client";
 import { createContext, useContext, useState, useCallback, useMemo, useEffect, ReactNode } from "react";
-import type { Karat, OrderItemKind, PaymentMethod } from "@/types/api";
+import type { Karat, OrderItemKind } from "@/types/api";
 import { readStoredCart, writeStoredCart, clearStoredCart } from "@/lib/cart-storage";
+import { round2 } from "@/lib/utils";
 
-const DEFAULT_PAYMENT_METHOD: PaymentMethod = "CASH";
 
 export interface CartItem {
   /** Unique cart-row ID (allows same SKU added multiple times) */
@@ -36,12 +36,10 @@ const HARD_QTY_CAP = 100; // mirrors COIN_OUNCE_QTY_CAP server-side
 
 interface CartState {
   items: CartItem[];
-  paymentMethod: PaymentMethod;
   addItem: (item: CartItem) => void;
   updateQuantity: (cartId: string, quantity: number) => void;
   removeItem: (cartId: string) => void;
   clear: () => void;
-  setPaymentMethod: (m: PaymentMethod) => void;
   vatPercent: number;
   // Phase 2 — order-level discount
   maxDiscountPercent: number;
@@ -65,7 +63,6 @@ export function CartProvider({
   maxDiscountPercent?: number;
 }) {
   const [items, setItems] = useState<CartItem[]>([]);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(DEFAULT_PAYMENT_METHOD);
   const [discountPercentRaw, setDiscountPercentRaw] = useState(0);
 
   // Rehydrate after mount (not in the initial state) so server and client
@@ -76,7 +73,6 @@ export function CartProvider({
     const stored = readStoredCart();
     if (stored) {
       setItems(stored.items);
-      setPaymentMethod(stored.paymentMethod);
       setDiscountPercentRaw(stored.discountPercent);
     }
     setHydrated(true);
@@ -84,12 +80,12 @@ export function CartProvider({
 
   useEffect(() => {
     if (!hydrated) return;
-    if (items.length === 0 && paymentMethod === DEFAULT_PAYMENT_METHOD && discountPercentRaw === 0) {
+    if (items.length === 0 && discountPercentRaw === 0) {
       clearStoredCart();
       return;
     }
-    writeStoredCart({ items, paymentMethod, discountPercent: discountPercentRaw });
-  }, [hydrated, items, paymentMethod, discountPercentRaw]);
+    writeStoredCart({ items, discountPercent: discountPercentRaw });
+  }, [hydrated, items, discountPercentRaw]);
 
   const capFor = (item: CartItem) =>
     item.available != null ? Math.min(item.available, HARD_QTY_CAP) : HARD_QTY_CAP;
@@ -138,20 +134,21 @@ export function CartProvider({
   // Clamp the discount to [0, maxDiscountPercent] — the server enforces the same
   // cap (422), this just keeps the UI honest.
   const setDiscountPercent = useCallback(
-    (p: number) => setDiscountPercentRaw(Math.max(0, Math.min(maxDiscountPercent, isNaN(p) ? 0 : p))),
+    // two decimals, as the backend takes it (1.255 would be a 422 at checkout)
+    (p: number) => setDiscountPercentRaw(Math.max(0, Math.min(maxDiscountPercent, isNaN(p) ? 0 : round2(p, "up")))),
     [maxDiscountPercent],
   );
   const discountPercent = Math.max(0, Math.min(maxDiscountPercent, discountPercentRaw));
 
   const subtotal = useMemo(() => items.reduce((s, i) => s + i.finalPrice, 0), [items]);
   const vat = useMemo(
-    () => Math.round((subtotal * vatPercent) / 100 * 100) / 100,
+    () => round2((subtotal * vatPercent) / 100, "even"),
     [subtotal, vatPercent],
   );
   // VAT is charged on the pre-discount subtotal; the discount is then subtracted
   // from the grand total (mirrors backend create_order).
   const discountAmount = useMemo(
-    () => Math.round((subtotal * discountPercent) / 100 * 100) / 100,
+    () => round2((subtotal * discountPercent) / 100, "even"),
     [subtotal, discountPercent],
   );
   const total = useMemo(() => subtotal + vat - discountAmount, [subtotal, vat, discountAmount]);
@@ -159,7 +156,7 @@ export function CartProvider({
   return (
     <CartContext.Provider
       value={{
-        items, paymentMethod, addItem, updateQuantity, removeItem, clear, setPaymentMethod,
+        items, addItem, updateQuantity, removeItem, clear,
         vatPercent, maxDiscountPercent, discountPercent, setDiscountPercent,
         subtotal, vat, discountAmount, total,
       }}

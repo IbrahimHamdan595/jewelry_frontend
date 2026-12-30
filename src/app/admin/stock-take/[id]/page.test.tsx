@@ -61,8 +61,9 @@ function labelsWithoutControl(): string[] {
   return Array.from(document.querySelectorAll("label")).filter((label) => label.control === null).map((label) => label.textContent ?? "");
 }
 
-function renderPage(lang: "en" | "ar", data: unknown) {
+function renderPage(lang: "en" | "ar", data: unknown, extra: Record<string, unknown> = {}) {
   swr.byKey = {
+    ...extra,
     [`/stock-takes/${TAKE_ID}`]: data,
     // names for review lines come from the unfiltered list, so a coin since made inactive is still named
     "/coins?page_size=200": { items: [unit({}), unit({ id: INACTIVE_COIN_ID, code: "OLD-1", name_en: "Retired Lira", is_active: false })], total: 2 },
@@ -306,5 +307,53 @@ describe("stock-take detail: review lines name the unit", () => {
     expect(screen.getAllByText("Gold Lira").length).toBeGreaterThan(0);
     expect(screen.getAllByText("1oz Bar").length).toBeGreaterThan(0);
     expect(screen.queryByText(`${COIN_ID.slice(0, 8)}…`)).toBeNull();
+  });
+});
+
+describe("stock-take detail: products are counted too", () => {
+  const PRODUCT_ID = "9a0d0000-0000-4000-8000-000000000009";
+  const ring = { id: PRODUCT_ID, code: "FN-21K-0002", name_en: "Test Ring", on_hand_qty: 4 };
+  // the mocked useSWR reads byKey[key]; an array key reads as its comma-joined string
+  const countedKey = `stock-take-products,${PRODUCT_ID}`;
+  beforeEach(() => api.post.mockClear());
+
+  it("a scanned code finds the product; its count is saved as a PRODUCT line", async () => {
+    renderPage("en", take({}), { "/products?search=FN-21K-0002&page_size=20": { items: [ring], total: 1 } });
+    const box = screen.getByLabelText("Scan or type a product code or name");
+    fireEvent.change(box, { target: { value: " FN-21K-0002 " } });
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    expect(screen.getByText("Test Ring")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Counted quantity for Test Ring"), { target: { value: "3" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save count" })));
+    expect(api.post).toHaveBeenCalledWith(`/stock-takes/${TAKE_ID}/lines`, { ref_type: "PRODUCT", ref_id: PRODUCT_ID, counted_qty: 3 });
+  });
+
+  it("says so when nothing matches", () => {
+    renderPage("en", take({}), { "/products?search=nope&page_size=20": { items: [], total: 0 } });
+    const box = screen.getByLabelText("Scan or type a product code or name");
+    fireEvent.change(box, { target: { value: "nope" } });
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    expect(screen.getByText('No product matches "nope".')).toBeInTheDocument();
+  });
+
+  it("a counted product stays on screen with its saved count", () => {
+    renderPage("en", take({ lines: [line({ ref_type: "PRODUCT", ref_id: PRODUCT_ID, counted_qty: 2 })] }), { [countedKey]: [ring] });
+    expect(screen.getByText("Test Ring")).toBeInTheDocument();
+    expect(screen.getByLabelText("Counted quantity for Test Ring")).toHaveValue(2);
+  });
+
+  it("the review names a product line, in the table and the approval prompt", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderPage("en", take({ status: "SUBMITTED", submitted_at: STARTED, lines: [line({ ref_type: "PRODUCT", ref_id: PRODUCT_ID })] }), { [countedKey]: [ring] });
+    expect(screen.getAllByText("Test Ring").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(confirm.mock.calls[0][0]).toContain("Product Test Ring: system says 10");
+    confirm.mockRestore();
+  });
+
+  it("the product section is in Arabic on the Arabic screen", () => {
+    const { container } = renderPage("ar", take({}));
+    expect(screen.getByLabelText(ar.stockTake.productSearchLabel)).toBeInTheDocument();
+    expect(englishLeft(container)).toEqual([]);
   });
 });

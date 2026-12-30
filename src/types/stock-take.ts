@@ -8,7 +8,7 @@ export type StockTakeLineResolution =
   | "REJECTED"
   | "NO_VARIANCE";
 
-export type StockTakeRefType = "COIN_STOCK" | "OUNCE_STOCK";
+export type StockTakeRefType = "COIN_STOCK" | "OUNCE_STOCK" | "PRODUCT";
 
 export interface StockTakeLine {
   id: string;

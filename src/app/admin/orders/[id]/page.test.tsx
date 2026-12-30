@@ -224,10 +224,55 @@ describe("order detail: voiding an order", () => {
   });
 });
 
+describe("order detail — pending and paid", () => {
+  it("a pending order says it is waiting at the cashier, and offers no receipt, void or refund", () => {
+    renderPage("en", order({ status: "PENDING", payment_method: null, items: [item({ refunded_qty: 0, refunded_amount: 0 })] }));
+    expect(screen.getByText(en.orders.notPaidYet)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: en.orders.printReceipt })).toBeNull();
+    expect(screen.queryByRole("button", { name: en.orders.voidOrder })).toBeNull();
+    expect(screen.queryByRole("button", { name: en.orders.refund })).toBeNull();
+    // No method yet: a dash, not "undefined" or an empty cell.
+    expect(screen.getByText(en.orders.paymentMethod).nextElementSibling).toHaveTextContent("—");
+  });
+
+  it("a cancelled order shows why, and has no receipt", () => {
+    renderPage("en", order({ status: "CANCELLED", payment_method: null, void_reason: "customer left" }));
+    expect(screen.getByText(en.orders.cancelledLine("customer left"))).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: en.orders.printReceipt })).toBeNull();
+  });
+
+  it("a paid order names who collected it, and can print its receipt", () => {
+    renderPage("en", order({ paid_at: "2026-09-05T10:30:00Z", paid_by: "u2", paid_by_user: { id: "u2", name: "Maya", email: "m@x.y" } }));
+    expect(screen.getByText(/^Paid · Maya · /)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: en.orders.printReceipt })).toHaveAttribute("href", "/pos/receipt/o1");
+  });
+});
+
+describe("order detail — customer and void popup", () => {
+  it("links the customer to their profile, with their phone", () => {
+    renderPage("en", order({ customer_id: "cu1", customer: { id: "cu1", name: "Rana Haddad", phone: "03 123 456", email: null } }));
+    const link = screen.getByRole("link", { name: /Customer: Rana Haddad/ });
+    expect(link).toHaveAttribute("href", "/admin/customers/cu1");
+    expect(link).toHaveTextContent("03 123 456");
+  });
+
+  it("void asks in a popup naming the order and total, and needs a reason", async () => {
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: en.orders.voidOrder }));
+    const dialog = screen.getByRole("alertdialog", { name: en.confirm.voidTitle });
+    expect(dialog).toHaveTextContent(en.confirm.voidMessage("ORD-20260905-002", "$318.00"));
+    fireEvent.click(within(dialog).getByRole("button", { name: en.orders.confirmVoid }));
+    expect(screen.getByRole("alert")).toHaveTextContent(en.orders.voidReasonRequired);
+    fireEvent.change(within(dialog).getByLabelText(en.orders.voidReason), { target: { value: "wrong item" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: en.orders.confirmVoid }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/orders/o1/void", { reason: "wrong item" }));
+  });
+});
+
 describe("order detail in English is unchanged", () => {
   it("keeps the original wording, including the composed refund sentences", () => {
     renderPage("en");
-    expect(screen.getByText("Cashier: Ibrahim")).toBeInTheDocument();
+    expect(screen.getByText("Created by: Ibrahim")).toBeInTheDocument();
     expect(screen.getByText("Customer: Rana Haddad")).toBeInTheDocument();
     expect(screen.getByText("Refunded 1/3 · −$106.00 to customer")).toBeInTheDocument();
     expect(screen.getAllByText("4.250g")).toHaveLength(2);

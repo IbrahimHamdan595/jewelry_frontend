@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import SettingsPage from "@/app/admin/settings/page";
 import { LanguageProvider } from "@/context/LanguageContext";
 import en from "@/i18n/en";
@@ -92,6 +92,7 @@ describe("settings › Add Cashier says when it fails (NEX-64)", () => {
     fireEvent.change(screen.getByLabelText(s.staffFields.email), { target: { value: "lina@fawazelnamel.com" } });
     fireEvent.change(screen.getByLabelText(s.staffFields.password), { target: { value: password } });
     fireEvent.click(screen.getByRole("button", { name: dict.common.save }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: dict.confirm.addStaffConfirm }));
   }
   const typed = (dict: typeof en) => (["name", "email", "password"] as const).map((f) => (screen.getByLabelText(dict.settings.staffFields[f]) as HTMLInputElement).value);
 
@@ -122,7 +123,7 @@ describe("settings › Add Cashier says when it fails (NEX-64)", () => {
     fetchMock.mockResolvedValue(json({ detail: [{ type: "value_error", loc: ["body", "password"], msg: "Value error, password is longer than 72 bytes", input: "…" }] }, 422));
     renderPage("en");
     fillCashier(en);
-    expect((await screen.findByRole("alert")).textContent).toBe(`Failed to add cashier — ${LRI}password: Value error, password is longer than 72 bytes${PDI}`);
+    expect((await screen.findByRole("alert")).textContent).toBe(`Failed to add staff member — ${LRI}password: Value error, password is longer than 72 bytes${PDI}`);
   });
 
   it("success closes the form and refreshes the list; an old error does not come back when the form is reopened", async () => {
@@ -131,6 +132,7 @@ describe("settings › Add Cashier says when it fails (NEX-64)", () => {
     fillCashier(en);
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: en.common.save }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: en.confirm.addStaffConfirm }));
     await waitFor(() => expect(screen.queryByLabelText(en.settings.staffFields.email)).toBeNull());
     expect(mutate).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: en.settings.addCashier }));

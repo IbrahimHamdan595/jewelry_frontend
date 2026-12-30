@@ -5,13 +5,12 @@ import useSWR from "swr";
 import { Flame, Recycle, AlertCircle, Gem } from "lucide-react";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
 import { ErrorState } from "@/components/ui/error-state";
-import { formatUSD } from "@/lib/utils";
+import { formatGrams, formatUSD, KARATS } from "@/lib/utils";
 import { ProductForm } from "@/components/admin/ProductForm";
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton";
 import { useLang } from "@/context/LanguageContext";
 import type { Karat, Product, ProductStatus } from "@/types/api";
 
-const KARATS: Karat[] = ["K18", "K21", "K22", "K24"];
 
 export default function EditProductPage() {
   const { id } = useParams<{ id: string }>();
@@ -124,7 +123,7 @@ export default function EditProductPage() {
             {pr.meltTitle}
           </div>
           <div className="text-xs text-gray-500 mt-1">
-            {pr.meltHint(product.karat, Number(product.weight_grams).toFixed(3))}
+            {pr.meltHint(product.karat, formatGrams(product.weight_grams))}
             {!meltable && (
               <span className="text-amber-600 ms-2 inline-flex items-center gap-1">
                 <AlertCircle className="w-3 h-3" />
@@ -192,6 +191,7 @@ function MeltProductDialog({
   const [overrideWeight, setOverrideWeight] = useState("");
   const [overrideKarat, setOverrideKarat] = useState<Karat | "">("");
   const [notes, setNotes] = useState("");
+  const [lotLabel, setLotLabel] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -209,6 +209,7 @@ function MeltProductDialog({
         override_weight_grams: overrideWeight || null,
         override_karat: overrideKarat || null,
         notes: notes || null,
+        lot_label: lotLabel || null,
       });
       await onDone();
     } catch (err) {
@@ -227,7 +228,7 @@ function MeltProductDialog({
             {pr.meltHeading(product.code)}
           </div>
           <div className="text-xs text-gray-500 mt-1">
-            {pr.meltCurrent(product.karat, Number(product.weight_grams).toFixed(3))}{" "}
+            {pr.meltCurrent(product.karat, formatGrams(product.weight_grams))}{" "}
             {beforeStatus}<span className="ltr:font-mono">{pr.status.MELTED}</span>{afterStatus}
           </div>
         </div>
@@ -255,7 +256,7 @@ function MeltProductDialog({
               step="0.001"
               value={overrideWeight}
               onChange={(e) => setOverrideWeight(e.target.value)}
-              placeholder={pr.keep((unitWeight * (qtyOk ? qty : 1)).toFixed(3))}
+              placeholder={pr.keep(formatGrams(unitWeight * (qtyOk ? qty : 1)))}
               className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
             />
           </label>
@@ -271,6 +272,17 @@ function MeltProductDialog({
             </select>
           </label>
         </div>
+
+        <label className="block">
+          <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{t.lots.lotName}</span>
+          <input
+            value={lotLabel}
+            maxLength={80}
+            placeholder={t.lots.lotNamePlaceholder}
+            onChange={(e) => setLotLabel(e.target.value)}
+            className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
+          />
+        </label>
 
         <label className="block">
           <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{t.zakat.notesOptional}</span>

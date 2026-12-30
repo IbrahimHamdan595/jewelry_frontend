@@ -71,7 +71,7 @@ describe("orders list in Arabic (NEX-63)", () => {
 describe("orders list in Arabic (NEX-64)", () => {
   it("sell tab: no English left in the title, tabs, stats, filters, headers, links or pager", () => {
     const { container } = renderPage("ar");
-    for (const english of ["Transactions", "Export CSV", "Sell", "Supplier Purchases", "Buybacks", "Total Orders", "Revenue", "Avg Order Value", "All", "voided", "partially refunded", "Order #", "Date", "Cashier", "Customer", "Items", "Total", "Status", "View", "Receipt", "Prev", "Next"]) {
+    for (const english of ["Transactions", "Export CSV", "Sell", "Supplier Purchases", "Buybacks", "Total Orders", "Revenue", "Avg Order Value", "All", "voided", "partially refunded", "pending", "paid", "cancelled", "Order #", "Date", "Cashier", "Created by", "Customer", "Items", "Total", "Status", "View", "Receipt", "Prev", "Next"]) {
       expect(screen.queryByText(english), english).toBeNull();
     }
     expect(screen.getByRole("columnheader", { name: ar.dashboard.orderNum })).toBeInTheDocument();
@@ -99,11 +99,11 @@ describe("orders list in Arabic (NEX-64)", () => {
   it("supplier purchases tab: the gram unit follows the number in reading order, outside the left-to-right run", () => {
     const { container } = renderPage("ar");
     fireEvent.click(screen.getByRole("button", { name: ar.orders.tabPurchases }));
-    const amount = screen.getByText("K21 12.50");
+    const amount = screen.getByText("K21 12.500");
     expect(amount).toHaveClass("font-mono");
     const cell = amount.closest("td") as HTMLElement;
     expect(cell).not.toHaveClass("font-mono");
-    expect(cell).toHaveTextContent(`K21 12.50${ar.dashboard.grams}`);
+    expect(cell).toHaveTextContent(`K21 12.500${ar.dashboard.grams}`);
     expect(arabicInMono(container)).toEqual([]);
   });
 
@@ -133,18 +133,32 @@ describe("orders list in Arabic (NEX-64)", () => {
   });
 });
 
+describe("orders list — unpaid orders", () => {
+  afterEach(() => { sales.items = [order]; });
+
+  it.each(["PENDING", "CANCELLED"])("a %s order has no receipt link (it was never paid), a paid one does", (status) => {
+    sales.items = [{ ...order, status }, { ...order, id: "o2", order_number: "ORD-20260905-003" }];
+    renderPage("en");
+    const unpaid = screen.getByRole("row", { name: /ORD-20260905-002/ });
+    const paid = screen.getByRole("row", { name: /ORD-20260905-003/ });
+    expect(unpaid.querySelector('a[href="/pos/receipt/o1"]')).toBeNull();
+    expect(paid.querySelector('a[href="/pos/receipt/o2"]')).not.toBeNull();
+  });
+});
+
 describe("orders list in English is unchanged", () => {
   it("keeps the original wording", () => {
     renderPage("en");
     expect(screen.getByRole("heading", { name: "Transactions" })).toBeInTheDocument();
     expect(screen.getByText("Showing 1–20 of 45")).toBeInTheDocument();
-    for (const filter of ["All", "completed", "partially refunded", "refunded", "voided"]) {
+    // COMPLETED reads "paid": the cashier collected the money.
+    for (const filter of ["All", "pending", "paid", "partially refunded", "refunded", "voided", "cancelled"]) {
       expect(screen.getByRole("button", { name: filter })).toBeInTheDocument();
     }
     fireEvent.click(screen.getByRole("button", { name: "Supplier Purchases" }));
     expect(screen.getByText("MIXED")).toBeInTheDocument();
-    expect(screen.getByText("K21 12.50").closest("td")).toHaveTextContent("K21 12.50g");
-    expect(screen.getByText("K21 12.50").closest("td")).toHaveClass("ltr:font-mono");
+    expect(screen.getByText("K21 12.500").closest("td")).toHaveTextContent("K21 12.500g");
+    expect(screen.getByText("K21 12.500").closest("td")).toHaveClass("ltr:font-mono");
     fireEvent.click(screen.getByRole("button", { name: "Buybacks" }));
     expect(screen.getByText("USED PRODUCT")).toBeInTheDocument();
     expect(screen.getByText("4.200g")).toBeInTheDocument();

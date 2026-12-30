@@ -107,8 +107,8 @@ describe("buybacks labels (NEX-64)", () => {
   it("every field in the melt dialog is reachable by its label", () => {
     renderPage("en");
     fireEvent.click(meltButton("en"));
-    for (const text of [en.buybacks.overrideWeight, en.buybacks.overrideKarat, en.buybacks.notesOptional]) expectLabelled(text);
-    expectEveryControlNamed(5);
+    for (const text of [en.buybacks.overrideWeight, en.buybacks.overrideKarat, en.lots.lotName, en.buybacks.notesOptional]) expectLabelled(text);
+    expectEveryControlNamed(6);
   });
 
   it("names the filters and the empty header cell", () => {

@@ -7,8 +7,12 @@
  *
  *   ADMIN       everything
  *   ACCOUNTANT  /admin/accounting and below (backend: require_accounting),
- *               plus the POS, which any authenticated user may already call
- *   CASHIER     /pos only
+ *               plus the POS (not the cashier desk), as before
+ *   CASHIER     /pos, and the cashier desk /pos/cashier where pending orders
+ *               are paid and receipts printed (backend: require_cashier)
+ *   SALES       showroom: the POS till only — build an order (PENDING) and
+ *               send the customer to the cashier. No cashier desk, no
+ *               buybacks, no receipts (backend: deny_sales / require_cashier)
  *   MANAGER     nothing — the backend reserves the role and wires nothing to
  *               it, so the honest UI is a closed door with a message, not the
  *               till. Revisit when the backend gives it endpoints.
@@ -20,7 +24,7 @@ import type { Role } from "@/types/api";
 
 export type { Role };
 
-export const ROLES: readonly Role[] = ["ADMIN", "CASHIER", "ACCOUNTANT", "MANAGER"];
+export const ROLES: readonly Role[] = ["ADMIN", "CASHIER", "ACCOUNTANT", "MANAGER", "SALES"];
 
 export function isRole(value: unknown): value is Role {
   return typeof value === "string" && (ROLES as readonly string[]).includes(value);
@@ -36,7 +40,14 @@ export function canAccess(role: Role, pathname: string): boolean {
   if (inSection(pathname, "/admin/accounting/opening")) return role === "ADMIN";
   if (inSection(pathname, "/admin/accounting")) return role === "ADMIN" || role === "ACCOUNTANT";
   if (inSection(pathname, "/admin")) return role === "ADMIN";
-  if (inSection(pathname, "/pos")) return role === "ADMIN" || role === "CASHIER" || role === "ACCOUNTANT";
+  if (inSection(pathname, "/pos/cashier")) return role === "ADMIN" || role === "CASHIER";
+  // Everything under /pos that pays money out or prints proof of payment.
+  if (["/pos/buyback", "/pos/buyback-receipt", "/pos/receipt"].some((s) => inSection(pathname, s))) {
+    return role === "ADMIN" || role === "CASHIER" || role === "ACCOUNTANT";
+  }
+  if (inSection(pathname, "/pos")) {
+    return role === "ADMIN" || role === "CASHIER" || role === "ACCOUNTANT" || role === "SALES";
+  }
   return false;
 }
 
@@ -48,6 +59,8 @@ export function homeFor(role: Role): string | null {
     case "ACCOUNTANT":
       return "/admin/accounting";
     case "CASHIER":
+      return "/pos/cashier";
+    case "SALES":
       return "/pos";
     case "MANAGER":
       return null;

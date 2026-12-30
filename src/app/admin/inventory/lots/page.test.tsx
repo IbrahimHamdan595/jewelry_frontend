@@ -77,9 +77,19 @@ describe("lots labels (NEX-64)", () => {
   it("every field in the new-lot form is reachable by its label", () => {
     renderPage("en");
     fireEvent.click(screen.getByRole("button", { name: en.lots.newLot }));
-    for (const text of [en.lots.karat, en.lots.weightG, en.lots.source, en.lots.costBasisUsd, en.lots.notesOptional]) {
+    for (const text of [en.lots.karat, en.lots.weightG, en.lots.source, en.lots.costBasisUsd, en.lots.lotName, en.lots.notesOptional]) {
       expectLabelled(text);
     }
+  });
+
+  it("the new lot's name is posted as label", async () => {
+    vi.mocked(api.post).mockResolvedValue({});
+    renderPage("en");
+    fireEvent.click(screen.getByRole("button", { name: en.lots.newLot }));
+    fireEvent.change(screen.getByLabelText(en.lots.weightG), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText(en.lots.lotName), { target: { value: "Safe box 1" } });
+    fireEvent.click(screen.getByRole("button", { name: en.lots.createLot }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/lots", expect.objectContaining({ weight_grams: "20", label: "Safe box 1" })));
   });
 
   it("every field in the adjust dialog is reachable by its label", () => {
@@ -94,7 +104,7 @@ describe("lots labels (NEX-64)", () => {
     renderPage("en");
     openEverything(en);
     const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select, textarea"));
-    expect(controls.length).toBe(10);
+    expect(controls.length).toBe(11);
     for (const control of controls) {
       expect(control.labels?.length || control.getAttribute("aria-label"), control.outerHTML).toBeTruthy();
     }

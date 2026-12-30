@@ -58,6 +58,11 @@ export default function Receivables() {
   }
 
   const [customers, setCustomers] = useState<CustomerT[]>([]);
+  // The server returns the first 200; the search narrows it there, not here.
+  const [search, setSearch] = useState("");
+  const [custTick, setCustTick] = useState(0); // bumped by load() to refetch the list with the current search
+  // One save at a time: a double click must not post a receipt twice.
+  const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [limit, setLimit] = useState("");
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -80,13 +85,25 @@ export default function Receivables() {
 
   async function load() {
     try {
-      setCustomers((await ar.listCustomers()).items);
+      setCustTick((n) => n + 1);
       setTie(await ar.verify());
       setAging(await ar.aging(today()));
     } catch (e) { setFailure({ err: e, during: "load" }); }
     finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    // `live` drops a slow reply for an older search, so it cannot overwrite the newer list
+    let live = true;
+    const id = setTimeout(() => ar.listCustomers(search)
+      .then((r) => { if (live) setCustomers(r.items); })
+      .catch((e) => { if (live) setFailure({ err: e, during: "load" }); }), search ? 300 : 0);
+    return () => { live = false; clearTimeout(id); };
+  }, [search, custTick]);
+  // A receipt must not go to a customer the search has hidden from the picker.
+  useEffect(() => {
+    if (rcCust && !customers.some((cu) => cu.id === rcCust)) setRcCust("");
+  }, [customers, rcCust]);
   useEffect(() => {
     apiFetcher<{ lbp_exchange_rate: number | string | null }>("/settings")
       .then((s) => { if (s.lbp_exchange_rate) setLbpRate(String(s.lbp_exchange_rate)); })
@@ -100,12 +117,13 @@ export default function Receivables() {
   }
 
   async function create() {
-    setFailure(null);
+    setFailure(null); setBusy(true);
     try { await ar.createCustomer({ name, credit_limit: limit || undefined }); setName(""); setLimit(""); await load(); }
     catch (e) { setFailure({ err: e, during: "action" }); }
+    finally { setBusy(false); }
   }
   async function receipt() {
-    setFailure(null); setRecorded(null);
+    setFailure(null); setRecorded(null); setBusy(true);
     try {
       const r = await ar.createReceipt({
         customer_id: rcCust, receipt_date: today(), amount: rcAmt, payment_system_key: rcInto,
@@ -113,6 +131,7 @@ export default function Receivables() {
       });
       setRecorded(r); setRcAmt(""); await load();
     } catch (e) { setFailure({ err: e, during: "action" }); }
+    finally { setBusy(false); }
   }
 
   const agingCells = aging ? [
@@ -173,11 +192,15 @@ export default function Receivables() {
         <Input placeholder={c.fxRate} value={rcRate} onChange={(e) => setRcRate(e.target.value)}
                disabled={rcCcy === "USD"} className="w-28 text-end disabled:bg-gray-50 disabled:text-gray-400" />
         <Input placeholder={a.amountPlaceholder} value={rcAmt} onChange={(e) => setRcAmt(e.target.value)} className="w-32 text-end" />
-        <Button onClick={receipt} disabled={!rcCust || !rcAmt}>{a.recordBtn}</Button>
+        <Button onClick={receipt} disabled={busy || !rcCust || !rcAmt}>{a.recordBtn}</Button>
         {recorded && <span role="status" className="text-sm text-green-700 ms-1">{a.receiptRecorded(recorded.receipt_no, recorded.unapplied_amount)}</span>}
       </ActionBar>
 
       <SectionCard title={a.title} flush>
+        <div className="p-3 border-b border-gray-100">
+          <Input type="search" aria-label={t.common.search} placeholder={t.common.search} value={search}
+                 onChange={(e) => setSearch(e.target.value)} className="w-64" />
+        </div>
         <DataTable
           columns={[
             { key: "name", label: a.colCustomer },
@@ -221,7 +244,7 @@ export default function Receivables() {
         <div className="flex flex-wrap gap-2 items-center">
           <Input placeholder={a.namePlaceholder} value={name} onChange={(e) => setName(e.target.value)} className="w-48" />
           <Input placeholder={a.creditLimitPlaceholder} value={limit} onChange={(e) => setLimit(e.target.value)} className="w-64" />
-          <Button variant="outline" onClick={create} disabled={!name}>{a.createBtn}</Button>
+          <Button variant="outline" onClick={create} disabled={busy || !name}>{a.createBtn}</Button>
         </div>
       </SectionCard>
     </div>

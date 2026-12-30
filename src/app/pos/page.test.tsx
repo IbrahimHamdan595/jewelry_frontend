@@ -54,6 +54,12 @@ function renderPage() {
     </LanguageProvider>,
   );
 }
+/** Who the customer is: required before an order can be created. */
+function fillCustomer(dict: typeof en = en) {
+  fireEvent.change(screen.getByLabelText(dict.checkout.customerPhone), { target: { value: "03 123 456" } });
+  fireEvent.change(screen.getByLabelText(dict.checkout.customerName), { target: { value: "Rima" } });
+}
+
 async function scan(code: string) {
   fireEvent.change(screen.getByLabelText(en.pos.manualEntry), { target: { value: code } });
   fireEvent.click(screen.getByRole("button", { name: en.pos.find }));
@@ -209,6 +215,7 @@ describe("POS sell — the stale-rate acknowledgement with rate_24k as a string 
     renderPage();
     await scan("FN-21K-0001");
     await screen.findByText("Twisted Ring");
+    fillCustomer();
     fireEvent.click(screen.getByRole("button", { name: en.checkout.checkoutTotal("$773.38") }));
     fireEvent.click(screen.getByRole("button", { name: en.checkout.confirmComplete }));
 
@@ -228,9 +235,10 @@ describe("POS sell — the stale-rate acknowledgement with rate_24k as a string 
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/pos/confirmation/o-1"));
     expect(api.post).toHaveBeenCalledTimes(2);
     expect(api.post.mock.calls[1]).toEqual(["/orders", {
+      // No payment_method: the order is created PENDING; the cashier records it.
       items: [{ item_kind: "PRODUCT", product_id: "p1", quantity: 1 }],
-      payment_method: "CASH",
-      customer_name: null,
+      customer_name: "Rima",
+      customer: { name: "Rima", phone: "03 123 456", email: null, notes: null },
       discount_percent: 0,
       stale_rate_ack: { rate_fetched_at: FETCHED_AT },
     }]);
@@ -250,6 +258,7 @@ describe("POS sell — a failed checkout speaks the UI language", () => {
     fireEvent.change(screen.getByLabelText(dict.pos.manualEntry), { target: { value: "FN-21K-0001" } });
     fireEvent.click(screen.getByRole("button", { name: dict.pos.find }));
     await screen.findByText("Twisted Ring");
+    fillCustomer(dict);
     fireEvent.click(screen.getByRole("button", { name: dict.checkout.checkoutTotal("$773.38") }));
     fireEvent.click(screen.getByRole("button", { name: dict.checkout.confirmComplete }));
   }
@@ -269,7 +278,7 @@ describe("POS sell — a failed checkout speaks the UI language", () => {
   it("English keeps its wording", async () => {
     api.post.mockRejectedValue(new TypeError("Failed to fetch"));
     await checkoutIn("en", en);
-    expect(await screen.findByText("Checkout failed")).toBeInTheDocument();
+    expect(await screen.findByText("Could not create the order")).toBeInTheDocument();
   });
 
   it("a reason from the server is shown as it was sent", async () => {

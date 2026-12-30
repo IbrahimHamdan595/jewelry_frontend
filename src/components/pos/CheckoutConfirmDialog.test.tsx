@@ -30,7 +30,7 @@ function renderDialog(lang: "en" | "ar", props: Partial<React.ComponentProps<typ
     <LanguageProvider initialLang={lang}>
       <CheckoutConfirmDialog
         open items={items} subtotal={1400} vat={154} vatPercent={11} discountPercent={5} discountAmount={77.7}
-        total={1476.3} paymentMethod="MIXED" customerName="" submitting={false}
+        total={1476.3} customerName="" submitting={false}
         onConfirm={onConfirm} onCancel={onCancel} {...props}
       />
     </LanguageProvider>,
@@ -63,12 +63,14 @@ describe("CheckoutConfirmDialog — i18n (NEX-64)", () => {
   it("Arabic: title, lines, summary and buttons — no English left", () => {
     const { container } = renderDialog("ar");
     const c = ar.checkout;
-    for (const text of [c.confirmTitle, c.confirmHint, c.qty, ar.common.subtotal, c.vatLine(11), c.discountLine(5), ar.common.customer, c.walkIn, c.payment, c.paymentMethods.MIXED, ar.common.total]) {
+    for (const text of [c.confirmTitle, c.confirmHint, c.qty, ar.common.subtotal, c.vatLine(11), c.discountLine(5), ar.common.customer, c.walkIn, ar.common.total]) {
       expect(screen.getByText(text), text).toBeInTheDocument();
     }
     expect(screen.getByText(c.eachAndTotal("$700.00", "$1,400.00"))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: c.backToEdit })).toBeEnabled();
     expect(screen.getByRole("button", { name: c.confirmComplete })).toBeEnabled();
+    // No payment line: the cashier records the method when the customer pays.
+    expect(screen.queryByText(c.payment)).toBeNull();
     expect(englishLeft(container, DATA)).toEqual([]);
   });
 
@@ -80,7 +82,7 @@ describe("CheckoutConfirmDialog — i18n (NEX-64)", () => {
 
   it("keeps the English wording it had", () => {
     const { container } = renderDialog("en");
-    for (const text of ["Confirm this order?", "Subtotal", "VAT 11%", "Discount 5%", "Customer", "Walk-in", "Payment", "MIXED", "Total", "$700.00 ea · $1,400.00", "Back to edit", "CONFIRM & COMPLETE"]) {
+    for (const text of ["Confirm this order?", "Subtotal", "VAT 11%", "Discount 5%", "Customer", "Walk-in", "Total", "$700.00 ea · $1,400.00", "Back to edit", "CONFIRM & CREATE ORDER"]) {
       expect(screen.getByText(text), text).toBeInTheDocument();
     }
     expect(englishLeft(container, DATA)).not.toEqual([]);
@@ -140,7 +142,7 @@ describe("CheckoutConfirmDialog — Tab stays inside the dialog", () => {
       <LanguageProvider initialLang="en">
         <button>scan field behind</button>
         <CheckoutConfirmDialog open items={items} subtotal={1400} vat={154} vatPercent={11} discountPercent={0} discountAmount={0}
-          total={1554} paymentMethod="CASH" customerName="" submitting={false} onConfirm={vi.fn()} onCancel={vi.fn()} />
+          total={1554} customerName="" submitting={false} onConfirm={vi.fn()} onCancel={vi.fn()} />
       </LanguageProvider>,
     );
     const back = screen.getByRole("button", { name: en.checkout.backToEdit });
@@ -173,5 +175,22 @@ describe("CheckoutConfirmDialog — Tab stays inside the dialog", () => {
     hook.rate = RATE;
     renderDialog("en", { open: false });
     expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(true);
+  });
+});
+
+describe("CheckoutConfirmDialog — a price changed since the scan", () => {
+  beforeEach(() => { hook.rate = RATE; });
+
+  it("same rate as the scan: no warning, Confirm is live", () => {
+    renderDialog("en");
+    expect(screen.queryByText(en.checkout.priceChanged)).toBeNull();
+    expect(screen.getAllByRole("button").at(-1)).toBeEnabled();
+  });
+
+  it("the rate moved: the cashier is told to rescan and cannot confirm the old total", () => {
+    hook.rate = { ...RATE, rate_24k: "145.20" };
+    renderDialog("ar");
+    expect(screen.getByText(ar.checkout.priceChanged)).toBeInTheDocument();
+    expect(screen.getAllByRole("button").at(-1)).toBeDisabled();
   });
 });

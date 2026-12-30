@@ -4,7 +4,7 @@ import useSWR from "swr";
 import { Sparkles, Flame, AlertCircle } from "lucide-react";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
 import { ErrorRow } from "@/components/ui/error-state";
-import { cn, formatUSD } from "@/lib/utils";
+import { cn, formatGrams, formatUSD, KARATS } from "@/lib/utils";
 import { useFormat } from "@/hooks/useFormat";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Ltr } from "@/components/shared/Ltr";
@@ -16,7 +16,6 @@ import type {
   WalkinBuyback,
 } from "@/types/api";
 
-const KARATS: Karat[] = ["K18", "K21", "K22", "K24"];
 
 export default function BuybacksTab() {
   const { t } = useLang();
@@ -175,7 +174,7 @@ function BuybackRow({
       </td>
       <td className="px-4 py-3 text-xs text-gray-700">
         {buyback.karat && <span className="inline-block px-2 py-0.5 rounded bg-gold/10 text-gold font-medium me-1">{buyback.karat}</span>}
-        {buyback.weight_grams && <span>{Number(buyback.weight_grams).toFixed(3)}g</span>}
+        {buyback.weight_grams && <span>{formatGrams(buyback.weight_grams)}g</span>}
         {buyback.quantity && <span> × {buyback.quantity}</span>}
       </td>
       <td className="px-4 py-3 font-semibold text-gray-800">{formatUSD(buyback.buy_price_usd)}</td>
@@ -285,7 +284,7 @@ function PolishDialog({
             {b.polishTitle}
           </div>
           <div className="text-xs text-gray-500 mt-1">
-            {b.original} <Ltr>{buyback.karat}</Ltr> · <Ltr>{Number(buyback.weight_grams ?? 0).toFixed(3)}g</Ltr> · {b.paid} <Ltr>{formatUSD(buyback.buy_price_usd)}</Ltr>
+            {b.original} <Ltr>{buyback.karat}</Ltr> · <Ltr>{formatGrams(buyback.weight_grams ?? 0)}g</Ltr> · {b.paid} <Ltr>{formatUSD(buyback.buy_price_usd)}</Ltr>
             <span className="text-gray-400"> {b.costBasisCarries}</span>
           </div>
         </div>
@@ -304,7 +303,7 @@ function PolishDialog({
               step="0.001"
               value={overrideWeight}
               onChange={(e) => setOverrideWeight(e.target.value)}
-              placeholder={b.keep(Number(buyback.weight_grams ?? 0).toFixed(3))}
+              placeholder={b.keep(formatGrams(buyback.weight_grams ?? 0))}
               className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
             />
           </label>
@@ -355,6 +354,7 @@ function MeltBuybackDialog({
   const [overrideWeight, setOverrideWeight] = useState("");
   const [overrideKarat, setOverrideKarat] = useState<Karat | "">("");
   const [notes, setNotes] = useState("");
+  const [lotLabel, setLotLabel] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -367,6 +367,7 @@ function MeltBuybackDialog({
         override_weight_grams: overrideWeight || null,
         override_karat: overrideKarat || null,
         notes: notes || null,
+        lot_label: lotLabel || null,
       });
       await onDone();
     } catch (err) {
@@ -385,7 +386,7 @@ function MeltBuybackDialog({
             {b.meltTitle}
           </div>
           <div className="text-xs text-gray-500 mt-1">
-            {b.original} <Ltr>{buyback.karat}</Ltr> · <Ltr>{Number(buyback.weight_grams ?? 0).toFixed(3)}g</Ltr> · {b.paid} <Ltr>{formatUSD(buyback.buy_price_usd)}</Ltr>
+            {b.original} <Ltr>{buyback.karat}</Ltr> · <Ltr>{formatGrams(buyback.weight_grams ?? 0)}g</Ltr> · {b.paid} <Ltr>{formatUSD(buyback.buy_price_usd)}</Ltr>
           </div>
         </div>
 
@@ -397,7 +398,7 @@ function MeltBuybackDialog({
               step="0.001"
               value={overrideWeight}
               onChange={(e) => setOverrideWeight(e.target.value)}
-              placeholder={b.keep(Number(buyback.weight_grams ?? 0).toFixed(3))}
+              placeholder={b.keep(formatGrams(buyback.weight_grams ?? 0))}
               className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
             />
           </label>
@@ -414,6 +415,7 @@ function MeltBuybackDialog({
           </label>
         </div>
 
+        <Field label={t.lots.lotName} value={lotLabel} onChange={setLotLabel} />
         <Field label={b.notesOptional} value={notes} onChange={setNotes} />
 
         {error && <div role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3">{error}</div>}

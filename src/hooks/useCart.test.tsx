@@ -8,15 +8,13 @@ const ring: CartItem = {
 };
 
 function Probe() {
-  const { items, addItem, clear, paymentMethod, setPaymentMethod, discountPercent, setDiscountPercent } = useCart();
+  const { items, addItem, clear, discountPercent, setDiscountPercent } = useCart();
   return (
     <div>
       <span data-testid="count">{items.length}</span>
-      <span data-testid="pay">{paymentMethod}</span>
       <span data-testid="disc">{discountPercent}</span>
       <button onClick={() => addItem(ring)}>add</button>
       <button onClick={() => clear()}>clear</button>
-      <button onClick={() => setPaymentMethod("CARD")}>card</button>
       <button onClick={() => setDiscountPercent(5)}>discount</button>
     </div>
   );
@@ -37,14 +35,12 @@ describe("CartProvider persistence", () => {
     expect(screen.getByTestId("count")).toHaveTextContent("1");
   });
 
-  it("rehydrates the payment method and discount", () => {
+  it("rehydrates the discount", () => {
     const first = mount();
-    fireEvent.click(screen.getByText("card"));
     fireEvent.click(screen.getByText("discount"));
     first.unmount();
 
     mount();
-    expect(screen.getByTestId("pay")).toHaveTextContent("CARD");
     expect(screen.getByTestId("disc")).toHaveTextContent("5");
   });
 

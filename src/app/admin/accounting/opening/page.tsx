@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { accounting, ar, CustomerT } from "@/lib/accounting";
 import { api, apiFetcher } from "@/lib/api-client";
-import { today } from "@/lib/utils";
+import { KARATS, today } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
 import { ErrorNote, type Failure } from "@/components/accounting/ErrorNote";
 import { PageHeader } from "@/components/accounting/PageHeader";
@@ -17,7 +17,6 @@ import { Ltr } from "@/components/shared/Ltr";
 import type { Settings, Supplier } from "@/types/api";
 
 const SELECT = "border border-gray-200 rounded px-3 py-2.5 text-sm bg-white focus:border-gold focus:outline-none disabled:bg-gray-50 disabled:text-gray-400";
-const KARATS = ["K18", "K21", "K22", "K24"] as const;
 const CASH_KEYS = [["CASH", "cashUsd"], ["BANK", "bank"], ["CASH_PETTY", "pettyCash"]] as const;
 
 /** "" → null (not typed); a typed number → padded to `places`; anything else (a sign, too many decimals) → false. */

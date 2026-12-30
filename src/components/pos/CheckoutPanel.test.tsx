@@ -1,11 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { CheckoutPanel } from "@/components/pos/CheckoutPanel";
 import { CartProvider, type CartItem } from "@/hooks/useCart";
 import { CART_STORAGE_KEY } from "@/lib/cart-storage";
 import { LanguageProvider } from "@/context/LanguageContext";
 import en from "@/i18n/en";
 import ar from "@/i18n/ar";
+import type { CustomerDraft } from "@/components/pos/CustomerFields";
+
+// The phone lookup for returning customers: nobody known in these tests.
+const api = vi.hoisted(() => ({ get: vi.fn(() => Promise.resolve([])) }));
+vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/lib/api-client")>()), api }));
+
+/** A customer with what an order needs: a name and a phone. */
+const READY: CustomerDraft = { name: "Rima", phone: "03 123 456", email: "", notes: "", match: null };
 
 // Cart lines as the till builds them from GET /products/lookup/{code} and the
 // coin price endpoint: codes in the backend's FN-… format, karat as the enum value.
@@ -19,20 +27,20 @@ const coin: CartItem = {
 };
 
 function seedCart(items: CartItem[], discountPercent = 0) {
-  sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ items, paymentMethod: "CASH", discountPercent }));
+  sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ items, discountPercent }));
 }
 
 function renderPanel(lang: "en" | "ar", props: Partial<React.ComponentProps<typeof CheckoutPanel>> = {}) {
   const onCheckout = vi.fn();
-  const onCustomerNameChange = vi.fn();
+  const onCustomerChange = vi.fn();
   const view = render(
     <LanguageProvider initialLang={lang}>
       <CartProvider vatPercent={11} maxDiscountPercent={10}>
-        <CheckoutPanel customerName="" onCustomerNameChange={onCustomerNameChange} onCheckout={onCheckout} checkingOut={false} {...props} />
+        <CheckoutPanel customer={READY} onCustomerChange={onCustomerChange} onCheckout={onCheckout} checkingOut={false} {...props} />
       </CartProvider>
     </LanguageProvider>,
   );
-  return { ...view, onCheckout, onCustomerNameChange };
+  return { ...view, onCheckout, onCustomerChange };
 }
 
 // Everything a user can read or hear: text nodes plus placeholder / title / aria-label / alt.
@@ -47,31 +55,59 @@ function uiStrings(root: HTMLElement): string[] {
 const englishLeft = (root: HTMLElement, keep: RegExp) =>
   uiStrings(root).map((s) => s.replace(keep, "")).filter((s) => /[A-Za-z]{2,}/.test(s));
 // Karat codes, plus the product names and codes the fixtures supply as data.
-const DATA = /\b(FN-21K-0001|FN-COIN-21K-0001|K?\d\dK?|Ring|Lira)\b/g;
+const DATA = /\b(FN-21K-0001|FN-COIN-21K-0001|K?\d\dK?|Ring|Lira|Rima)\b/g;
 
 describe("CheckoutPanel — labels and i18n (NEX-64)", () => {
   beforeEach(() => sessionStorage.clear());
 
   it("customer and discount are reachable by their labels, and a label click reaches the field", () => {
     seedCart([ring]);
-    const { onCustomerNameChange } = renderPanel("en");
+    const { onCustomerChange } = renderPanel("en");
     const c = en.checkout;
 
-    const customer = screen.getByLabelText(c.customerOptional);
-    expect((screen.getByText(c.customerOptional).closest("label") as HTMLLabelElement).control).toBe(customer);
-    fireEvent.change(customer, { target: { value: "Rima" } });
-    expect(onCustomerNameChange).toHaveBeenCalledWith("Rima");
+    // Name and phone (required), email and notes (optional), each named.
+    const name = screen.getByLabelText(c.customerName);
+    expect((screen.getByText(c.customerName).closest("label") as HTMLLabelElement).control).toBe(name);
+    expect(name).toHaveAttribute("aria-required", "true");
+    expect(screen.getByLabelText(c.customerPhone)).toHaveAttribute("type", "tel");
+    expect(screen.getByLabelText(c.customerEmail)).toHaveAttribute("type", "email");
+    expect(screen.getByLabelText(c.customerNotes)).toHaveAttribute("placeholder", c.customerNotesPlaceholder);
+    fireEvent.change(name, { target: { value: "Rima Haddad" } });
+    expect(onCustomerChange).toHaveBeenCalledWith(expect.objectContaining({ name: "Rima Haddad", phone: "03 123 456" }));
 
     const discount = screen.getByLabelText(c.discountPctMax(10));
     expect(discount).toHaveAttribute("type", "number");
     expect((screen.getByText(c.discountPctMax(10)).closest("label") as HTMLLabelElement).control).toBe(discount);
   });
 
-  it("the payment buttons are a named group, not an orphan label", () => {
+  it.each([
+    ["no name", { ...READY, name: "  " }],
+    ["no phone", { ...READY, phone: "" }],
+    ["a phone too short to call", { ...READY, phone: "03-12" }],
+  ])("with %s the order cannot be created, and the till says why", (_case, customer) => {
+    seedCart([ring]);
+    renderPanel("en", { customer });
+    expect(screen.getByText(en.checkout.customerRequired)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^CREATE ORDER · / })).toBeDisabled();
+  });
+
+  it("a returning customer found by phone can be picked, filling in what the shop knows", async () => {
+    seedCart([ring]);
+    api.get.mockResolvedValueOnce([{ id: "cu1", name: "Rima Haddad", phone: "03 123 456", email: "rima@x.y", paid_orders: 3 }] as never);
+    const { onCustomerChange } = renderPanel("en", { customer: { ...READY, name: "" } });
+    fireEvent.click(await screen.findByRole("button", { name: en.checkout.useCustomer("Rima Haddad") }, { timeout: 2000 }));
+    expect(api.get).toHaveBeenCalledWith("/customers/lookup?phone=03123456");
+    expect(onCustomerChange).toHaveBeenCalledWith(expect.objectContaining({
+      name: "Rima Haddad", email: "rima@x.y", match: expect.objectContaining({ id: "cu1", paid_orders: 3 }),
+    }));
+  });
+
+  it("offers no payment method: the order is created pending and the cashier records how it was paid", () => {
     seedCart([ring]);
     renderPanel("en");
-    const group = screen.getByRole("group", { name: en.checkout.paymentMethod });
-    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["CASH", "CARD", "MIXED"]);
+    expect(screen.queryByRole("group", { name: en.checkout.paymentMethod })).toBeNull();
+    for (const method of ["CASH", "CARD", "MIXED"]) expect(screen.queryByRole("button", { name: method })).toBeNull();
+    expect(screen.getByRole("button", { name: /^CREATE ORDER · / })).toBeEnabled();
   });
 
   it("an empty cart in Arabic has no English left", () => {
@@ -82,16 +118,15 @@ describe("CheckoutPanel — labels and i18n (NEX-64)", () => {
     expect(englishLeft(container, DATA)).toEqual([]);
   });
 
-  it("a full cart in Arabic: labels, payment methods, totals, steppers — no English left", () => {
+  it("a full cart in Arabic: labels, totals, steppers — no English left", () => {
     seedCart([ring, coin], 5);
     const { container } = renderPanel("ar");
     const c = ar.checkout;
 
     expect(screen.getByText(c.itemCount(2))).toBeInTheDocument();
-    expect(screen.getByLabelText(c.customerOptional)).toHaveAttribute("placeholder", c.customerNamePlaceholder);
+    expect(screen.getByLabelText(c.customerName)).toHaveAttribute("placeholder", `${c.customerName} *`);
+    expect(screen.getByLabelText(c.customerPhone)).toHaveAttribute("placeholder", `${c.customerPhone} *`);
     expect(screen.getByLabelText(c.discountPctMax(10))).toBeInTheDocument();
-    const group = screen.getByRole("group", { name: c.paymentMethod });
-    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual([c.paymentMethods.CASH, c.paymentMethods.CARD, c.paymentMethods.MIXED]);
 
     for (const text of [ar.common.subtotal, c.vatLine(11), c.discountLine(5), ar.common.total, c.itemKinds.COIN]) {
       expect(screen.getByText(text), text).toBeInTheDocument();
@@ -147,14 +182,6 @@ describe("CheckoutPanel — the money is untouched", () => {
     expect(onCheckout).toHaveBeenCalledTimes(1);
   });
 
-  it("choosing a payment method still selects it", () => {
-    seedCart([ring]);
-    renderPanel("ar");
-    const c = ar.checkout;
-    fireEvent.click(screen.getByRole("button", { name: c.paymentMethods.CARD }));
-    expect(JSON.parse(sessionStorage.getItem(CART_STORAGE_KEY) ?? "{}").paymentMethod).toBe("CARD");
-    expect(screen.getByRole("button", { name: c.paymentMethods.CARD })).toHaveClass("bg-gold");
-  });
 
   it("says it is processing, in the current language, and blocks a second submit", () => {
     seedCart([ring]);
@@ -170,7 +197,7 @@ describe("CheckoutPanel — a stored cart from before the rate was normalised (N
   beforeEach(() => sessionStorage.clear());
 
   const stored = (items: unknown[]) =>
-    sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ items, paymentMethod: "CASH", discountPercent: 0 }));
+    sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ items, discountPercent: 0 }));
 
   it("a rate stored as a decimal string renders the same line and totals as a number", () => {
     seedCart([ring]);

@@ -219,9 +219,49 @@ describe("ProductForm — quantity (I2)", () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     renderForm("en", undefined, onSave);
     fireEvent.change(screen.getByLabelText(en.common.nameEn), { target: { value: "Plain Band" } });
+    fireEvent.change(screen.getByLabelText(en.products.category), { target: { value: "c1" } });
+    fireEvent.change(screen.getByLabelText(en.products.weightGrams), { target: { value: "4.25" } });
     fireEvent.change(screen.getByLabelText(en.products.qtyOnHand), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: en.products.saveProduct }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave.mock.calls[0][0].on_hand_qty).toBe(3);
+  });
+
+  it("empty required fields are marked red and nothing is sent", async () => {
+    swr.byKey = { ...swr.byKey, "/categories": [{ id: "c1", name_en: "Rings", name_ar: "خواتم" }] };
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderForm("en", undefined, onSave);
+    fireEvent.change(screen.getByLabelText(en.products.weightGrams), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: en.products.saveProduct }));
+    // Once refused, each label also reads "Required", so match the label text loosely.
+    const field = (text: string) => screen.getByLabelText(text, { exact: false });
+    await waitFor(() => expect(field(en.products.weightGrams)).toHaveAttribute("aria-invalid", "true"));
+    expect(field(en.common.nameEn)).toHaveAttribute("aria-invalid", "true");
+    expect(field(en.products.category)).toHaveAttribute("aria-invalid", "true");
+    expect(field(en.products.weightGrams).className).toContain("border-red-500");
+    expect(screen.getAllByText(en.common.required).length).toBeGreaterThanOrEqual(3);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("a server refusal is shown under the form, not thrown", async () => {
+    swr.byKey = { ...swr.byKey, "/categories": [{ id: "c1", name_en: "Rings", name_ar: "خواتم" }] };
+    const onSave = vi.fn().mockRejectedValue(new Error("boom"));
+    renderForm("en", undefined, onSave);
+    fireEvent.change(screen.getByLabelText(en.common.nameEn), { target: { value: "Plain Band" } });
+    fireEvent.change(screen.getByLabelText(en.products.category), { target: { value: "c1" } });
+    fireEvent.change(screen.getByLabelText(en.products.weightGrams), { target: { value: "4.25" } });
+    fireEvent.click(screen.getByRole("button", { name: en.products.saveProduct }));
+    expect(await screen.findByText(en.products.saveFailed)).toBeInTheDocument();
+  });
+});
+
+describe("ProductForm — every karat the shop sells (audit #19)", () => {
+  beforeEach(() => {
+    gold.rate = RATE;
+    swr.byKey = { "/categories": [], "/settings": { markup_k18: 0, markup_k21: 0, markup_k24: 0 } };
+  });
+  it("offers 22K next to 18K, 21K and 24K", () => {
+    renderForm("en");
+    for (const k of ["18K", "21K", "22K", "24K"]) expect(screen.getByRole("radio", { name: k })).toBeInTheDocument();
   });
 });

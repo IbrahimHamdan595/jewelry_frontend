@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { apiFetcher, apiUrl } from "@/lib/api-client";
 import { ErrorRow } from "@/components/ui/error-state";
-import { formatUSD } from "@/lib/utils";
+import { formatGrams, formatUSD, isUnpaid } from "@/lib/utils";
 import { useFormat } from "@/hooks/useFormat";
 import { useLang } from "@/context/LanguageContext";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -110,7 +110,7 @@ function SellTab({ cal }: { cal: CalendarValue }) {
         </div>
       )}
       <div className="flex gap-2 flex-wrap">
-        {(["", "COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED", "VOIDED"] as const).map((s) => (
+        {(["", "PENDING", "COMPLETED", "PARTIALLY_REFUNDED", "REFUNDED", "VOIDED", "CANCELLED"] as const).map((s) => (
           <button key={s} onClick={() => { setStatus(s); setPage(1); }} className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${status === s ? "bg-gray-800 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>
             {s ? o.status[s] : o.filterAll}
           </button>
@@ -121,7 +121,7 @@ function SellTab({ cal }: { cal: CalendarValue }) {
           <table className="w-full min-w-[760px] text-sm">
             <thead>
               <tr className="border-b border-gray-100 bg-gray-50/50">
-                {[t.dashboard.orderNum, t.dashboard.date, t.dashboard.cashier, t.common.customer, o.colItems, t.common.total, t.common.status, ""].map((h) => (
+                {[t.dashboard.orderNum, t.dashboard.date, o.colCreatedBy, t.common.customer, o.colItems, t.common.total, t.common.status, ""].map((h) => (
                   <th key={h} className="text-start text-xs text-gray-400 uppercase tracking-widest px-4 py-3 font-medium">{h.includes("#") ? <Ltr>{h}</Ltr> : h}</th>
                 ))}
               </tr>
@@ -141,7 +141,9 @@ function SellTab({ cal }: { cal: CalendarValue }) {
                   <td className="px-4 py-3"><StatusBadge status={order.status} /></td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <Link href={`/admin/orders/${order.id}`} className="text-gray-400 hover:text-gold text-xs underline me-3">{o.view}</Link>
-                    <a href={`/pos/receipt/${order.id}`} target="_blank" rel="noopener noreferrer" className="text-gold hover:text-gold-dark text-xs">{o.receipt}</a>
+                    {!isUnpaid(order.status) && (
+                      <a href={`/pos/receipt/${order.id}`} target="_blank" rel="noopener noreferrer" className="text-gold hover:text-gold-dark text-xs">{o.receipt}</a>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -194,7 +196,7 @@ function PurchasesTab({ cal }: { cal: CalendarValue }) {
                     : Object.entries(p.total_grams_due_by_karat).map(([k, g], i) => (
                         <span key={k}>
                           {i > 0 && ", "}
-                          <span className="font-mono">{k} {Number(g).toFixed(2)}</span>{t.dashboard.grams}
+                          <span className="font-mono">{k} {formatGrams(g)}</span>{t.dashboard.grams}
                         </span>
                       ))}
                 </td>
@@ -246,7 +248,7 @@ function BuybacksTab({ cal }: { cal: CalendarValue }) {
                 <td className="px-4 py-3 text-xs text-gray-600">{o.buybackKind[b.kind] ?? b.kind.replace(/_/g, " ")}</td>
                 <td className="px-4 py-3 text-xs text-gray-600">
                   {b.karat ? <span className="px-1.5 py-0.5 rounded bg-gold/10 text-gold me-1">{b.karat}</span> : null}
-                  {b.weight_grams != null ? `${Number(b.weight_grams).toFixed(3)}${t.dashboard.grams}` : ""}
+                  {b.weight_grams != null ? `${formatGrams(b.weight_grams)}${t.dashboard.grams}` : ""}
                 </td>
                 <td className="px-4 py-3 text-gray-500">{b.quantity ?? "—"}</td>
                 <td className="px-4 py-3 font-semibold">{formatUSD(b.buy_price_usd)}</td>

@@ -4,7 +4,7 @@ import useSWR from "swr";
 import { Plus, Sliders, Undo2, History } from "lucide-react";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
 import { ErrorRow, ErrorState } from "@/components/ui/error-state";
-import { formatUSD } from "@/lib/utils";
+import { formatGrams, formatUSD, KARATS } from "@/lib/utils";
 import { useFormat } from "@/hooks/useFormat";
 import { CardSkeleton, TableSkeleton } from "@/components/ui/skeleton";
 import { Ltr } from "@/components/shared/Ltr";
@@ -18,7 +18,6 @@ import type {
   AdjustmentReason,
 } from "@/types/api";
 
-const KARATS: Karat[] = ["K18", "K21", "K22", "K24"];
 const REASONS: AdjustmentReason[] = ["LOSS", "THEFT", "GIFT", "SAMPLE", "CORRECTION"];
 
 export default function LotsPage() {
@@ -70,7 +69,7 @@ export default function LotsPage() {
                 {/* A number and its unit read left-to-right in both languages:
                     isolated, so the gap stays between them. */}
                 <Ltr>
-                  {row ? Number(row.total_remaining_grams).toFixed(3) : "0.000"}
+                  {row ? formatGrams(row.total_remaining_grams) : "0.000"}
                   <span className="text-sm text-gray-400 ms-1">g</span>
                 </Ltr>
               </div>
@@ -179,13 +178,16 @@ export default function LotsPage() {
                   </td>
                   <td className="px-4 py-3 font-mono text-xs">
                     <span className="text-gray-800">
-                      {Number(lot.weight_remaining_grams).toFixed(3)}g
+                      {formatGrams(lot.weight_remaining_grams)}g
                     </span>
                     <span className="text-gray-400">
-                      {" "}/ {Number(lot.weight_grams).toFixed(3)}g
+                      {" "}/ {formatGrams(lot.weight_grams)}g
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-xs text-gray-600">{l.sources[lot.source]}</td>
+                  <td className="px-4 py-3 text-xs text-gray-600">
+                    {lot.label && <div className="text-sm text-gray-800">{lot.label}</div>}
+                    {l.sources[lot.source]}
+                  </td>
                   <td className="px-4 py-3 text-xs text-gray-600">
                     {formatUSD(Number(lot.cost_basis_usd))}
                   </td>
@@ -341,6 +343,7 @@ function NewLotForm({
   const [source, setSource] = useState<LotSource>("SEED");
   const [costBasis, setCostBasis] = useState("");
   const [notes, setNotes] = useState("");
+  const [label, setLabel] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -354,6 +357,7 @@ function NewLotForm({
         source,
         cost_basis_usd: costBasis || "0",
         notes: notes || null,
+        label: label || null,
       });
       await onCreated();
     } catch (err) {
@@ -423,6 +427,18 @@ function NewLotForm({
           />
         </label>
       </div>
+      <label className="block">
+        <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">
+          {l.lotName}
+        </span>
+        <input
+          value={label}
+          maxLength={80}
+          placeholder={l.lotNamePlaceholder}
+          onChange={(e) => setLabel(e.target.value)}
+          className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
+        />
+      </label>
       <label className="block">
         <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">
           {l.notesOptional}
@@ -501,7 +517,7 @@ function AdjustLotDialog({
               (globals.css), which would reverse a translated phrase. The karat
               and the weight are the machine values, and they keep it. */}
           <div className="text-xs text-gray-500 mt-0.5 ltr:font-mono">
-            <Ltr className="font-mono">{lot.karat}</Ltr> · {l.remaining} <Ltr className="font-mono">{Number(lot.weight_remaining_grams).toFixed(3)}g</Ltr>
+            <Ltr className="font-mono">{lot.karat}</Ltr> · {l.remaining} <Ltr className="font-mono">{formatGrams(lot.weight_remaining_grams)}g</Ltr>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">

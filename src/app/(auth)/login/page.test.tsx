@@ -35,8 +35,13 @@ describe("login landing", () => {
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/admin/accounting"));
   });
 
-  it("CASHIER lands on the POS", async () => {
+  it("CASHIER lands on the cashier desk", async () => {
     await signInAs("CASHIER");
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/pos/cashier"));
+  });
+
+  it("SALES (showroom) lands on the POS till", async () => {
+    await signInAs("SALES");
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/pos"));
   });
 
@@ -47,7 +52,7 @@ describe("login landing", () => {
 
   it("ignores a deep link the role cannot open and goes home instead", async () => {
     await signInAs("CASHIER", "/admin/accounting/journal");
-    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/pos"));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/pos/cashier"));
   });
 
   it("ignores an external redirect target", async () => {

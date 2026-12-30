@@ -3,7 +3,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import useSWR from "swr";
 import { apiFetcher } from "@/lib/api-client";
 import { ErrorState } from "@/components/ui/error-state";
-import { formatUSD, toFiniteNumber } from "@/lib/utils";
+import { formatGrams, formatUSD, toFiniteNumber } from "@/lib/utils";
 import { useCart } from "@/hooks/useCart";
 import { useLang } from "@/context/LanguageContext";
 import type { UnitPrice, UnitTypeListResponse } from "@/types/api";
@@ -57,21 +57,13 @@ export function AddUnitDialog({ kind, onClose, onAdded }: Props) {
   const goldRate24k = toFiniteNumber(price?.gold_rate_24k);
 
   const selected = types?.items.find((u) => u.id === selectedId);
-  const qty = Math.max(1, Number(quantity) || 1);
+  const qty = Math.max(1, Math.floor(Number(quantity)) || 1); // the backend takes whole pieces only
   const exceedsCap = qty > 100;
   const insufficientStock = selected && selected.on_hand_qty < qty;
 
   async function handleAdd() {
     if (!selected || unitPrice === null || goldRate24k === null) return;
     setError(null);
-    if (exceedsCap) {
-      setError("Quantity capped at 100 per line. Add a second line for more.");
-      return;
-    }
-    if (insufficientStock) {
-      setError(`Only ${selected.on_hand_qty} on hand.`);
-      return;
-    }
     setAdding(true);
     try {
       addItem({
@@ -141,7 +133,7 @@ export function AddUnitDialog({ kind, onClose, onAdded }: Props) {
                   <div className="flex-1 min-w-0">
                     <div className="text-sm truncate">{u.name_en}</div>
                     <div className="text-xs text-pos-gray font-mono mt-0.5">
-                      {u.code} · {Number(u.weight_grams).toFixed(3)}g
+                      {u.code} · {formatGrams(u.weight_grams)}g
                     </div>
                   </div>
                   <div className={`text-xs text-end shrink-0 ${low ? "text-amber-400" : "text-pos-gray"}`}>
@@ -175,6 +167,7 @@ export function AddUnitDialog({ kind, onClose, onAdded }: Props) {
                   type="number"
                   min={1}
                   max={100}
+                  step={1}
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                   className="w-24 bg-white/5 border border-white/10 rounded px-3 py-2 text-sm focus:outline-none focus:border-gold"

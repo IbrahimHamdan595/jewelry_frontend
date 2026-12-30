@@ -10,7 +10,7 @@ import { ErrorRow } from "@/components/ui/error-state";
 import { formatUSD } from "@/lib/utils";
 import { useGoldRate } from "@/hooks/useGoldRate";
 import { KaratBadge } from "@/components/shared/KaratBadge";
-import { calculatePrice, cn, karatMarkups, toFiniteNumber } from "@/lib/utils";
+import { calculatePrice, cn, karatMarkups, KARATS, toFiniteNumber } from "@/lib/utils";
 import type { ProductListResponse, Category, Product, Settings } from "@/types/api";
 import { UnitCatalog, StockAdjustDialog } from "@/components/admin/UnitCatalog";
 import { ConfirmDeleteDialog } from "@/components/admin/ConfirmDeleteDialog";
@@ -105,6 +105,9 @@ function ProductsTab() {
   const [delBusy, setDelBusy] = useState(false);
   const [delErr, setDelErr] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState<Product | null>(null);
+  const [statusErr, setStatusErr] = useState<string | null>(null);
+  // PATCH .../status flips the state, so a second click while the first is in flight would undo it.
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const { data: categories } = useSWR<Category[]>("/categories", apiFetcher);
   const { data: settings } = useSWR<Settings>("/settings", apiFetcher);
@@ -115,8 +118,17 @@ function ProductsTab() {
   const { data, error, isValidating, mutate } = useSWR<ProductListResponse>(`/products?${params}`, apiFetcher);
 
   async function toggleStatus(id: string) {
-    await api.patch(`/products/${id}/status`);
-    mutate();
+    if (togglingId) return;
+    setStatusErr(null);
+    setTogglingId(id);
+    try {
+      await api.patch(`/products/${id}/status`);
+      await mutate();
+    } catch (err) {
+      setStatusErr(errorMessage(err, pr.statusFailed));
+    } finally {
+      setTogglingId(null);
+    }
   }
 
   async function confirmDelete() {
@@ -136,6 +148,7 @@ function ProductsTab() {
 
   return (
     <>
+      {statusErr && <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-100 rounded px-3 py-2">{statusErr}</p>}
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
         <input
@@ -157,7 +170,7 @@ function ProductsTab() {
           ))}
         </select>
         <div className="flex flex-wrap gap-1">
-          {["", "K18", "K21", "K22", "K24"].map((k) => (
+          {["", ...KARATS].map((k) => (
             <button
               key={k}
               onClick={() => { setKarat(k); setPage(1); }}
@@ -241,6 +254,7 @@ function ProductsTab() {
                     <td className="px-4 py-3">
                       <button
                         onClick={() => toggleStatus(p.id)}
+                        disabled={togglingId === p.id}
                         aria-label={p.is_active ? pr.deactivate : pr.activate}
                         className="text-gray-400 hover:text-gold transition-colors"
                       >

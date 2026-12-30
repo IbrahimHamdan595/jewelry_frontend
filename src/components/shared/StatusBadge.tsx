@@ -4,10 +4,12 @@ import { useLang } from "@/context/LanguageContext";
 import type { OrderStatus } from "@/types/api";
 
 const MAP: Record<OrderStatus, string> = {
+  PENDING: "bg-status-pending/15 text-status-pending",
   COMPLETED: "bg-status-completed/15 text-status-completed",
   REFUNDED: "bg-status-refunded/15 text-status-refunded",
   PARTIALLY_REFUNDED: "bg-status-refunded/15 text-status-refunded",
   VOIDED: "bg-status-voided/15 text-status-voided",
+  CANCELLED: "bg-status-cancelled/15 text-status-cancelled",
 };
 
 /**

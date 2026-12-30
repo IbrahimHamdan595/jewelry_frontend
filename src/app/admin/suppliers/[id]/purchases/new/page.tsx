@@ -5,10 +5,12 @@ import { useParams, useRouter } from "next/navigation";
 import useSWR from "swr";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
-import { formatUSD } from "@/lib/utils";
+import { formatGrams, formatUSD, KARATS } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
 import { Ltr } from "@/components/shared/Ltr";
+import { useLotName } from "@/hooks/useLotName";
 import type {
+  Category,
   Karat,
   Lot,
   LotListResponse,
@@ -18,7 +20,6 @@ import type {
   UnitTypeListResponse,
 } from "@/types/api";
 
-const KARATS: Karat[] = ["K18", "K21", "K22", "K24"];
 
 interface ItemDraft {
   item_kind: SupplierItemKind;
@@ -27,6 +28,7 @@ interface ItemDraft {
   // PURE_GOLD
   weight_grams: string;
   karat: Karat;
+  lot_label: string;
   // COIN / OUNCE
   type_id: string;
   quantity: string;
@@ -35,6 +37,7 @@ interface ItemDraft {
     name_en: string;
     name_ar: string;
     category: string;
+    category_id: string;
     margin_percent: string;
     making_charge: string;
     stone_cost_usd: string;
@@ -47,12 +50,14 @@ const emptyItem = (): ItemDraft => ({
   notes: "",
   weight_grams: "",
   karat: "K21",
+  lot_label: "",
   type_id: "",
   quantity: "",
   product: {
     name_en: "",
     name_ar: "",
     category: "",
+    category_id: "",
     margin_percent: "20",
     making_charge: "25",
     stone_cost_usd: "",
@@ -70,6 +75,7 @@ export default function NewPurchasePage() {
   const { id } = useParams<{ id: string }>();
   const { t } = useLang();
   const sp = t.supplierPurchase;
+  const lotName = useLotName();
   const { data: supplier } = useSWR<{ supplier: Supplier }>(`/suppliers/${id}`, apiFetcher);
 
   const [mode, setMode] = useState<SupplierPurchaseMode>("CASH");
@@ -82,6 +88,8 @@ export default function NewPurchasePage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set by a submit with an incomplete gold line: from then on its empty boxes show red
+  const [checked, setChecked] = useState(false);
 
   // Lots for the picker — fetch all karats once, filter client-side
   const { data: lotData } = useSWR<LotListResponse>("/lots?page_size=200", apiFetcher);
@@ -93,6 +101,14 @@ export default function NewPurchasePage() {
   const [differenceBefore, differenceAfter = ""] = sp.cashDifference.split("{amount}");
 
   const goldUsesCash = mode === "MIXED" || mode === "CASH";
+  // A CASH purchase buys exactly its items, so the due is their total (the backend refuses any other figure).
+  const dueFromItems = mode === "CASH" && items.length > 0;
+  const itemsCost = items.reduce(
+    (s, it) => s + (Number(it.unit_cost_usd) || 0) * (it.item_kind === "COIN" || it.item_kind === "OUNCE" ? Number(it.quantity) || 0 : 1),
+    0,
+  );
+  const cashDue = dueFromItems ? itemsCost.toFixed(2) : totalCashDue;
+  const dueHintId = useId();
   const goldUsesGold = mode === "MIXED" || mode === "GOLD";
 
   const totalPickedByKarat = useMemo(() => {
@@ -114,7 +130,30 @@ export default function NewPurchasePage() {
     setItems(items.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   }
 
+  /** Grams a newly picked lot fills in: what is still due in its karat after the other lines, capped by what the lot still holds. */
+  function fillGrams(idx: number, lotId: string): string {
+    const lot = lotData?.items.find((l) => l.id === lotId);
+    if (!lot) return "";
+    const karat = goldPaymentsNow[idx].karat;
+    const due = Number(totalGramsDue[karat] ?? 0);
+    const taken = (keep: (gp: GoldPaymentDraft) => boolean) =>
+      goldPaymentsNow.reduce((sum, gp, i) => (i !== idx && keep(gp) ? sum + (Number(gp.grams) || 0) : sum), 0);
+    const others = taken((gp) => gp.karat === karat);
+    const held = Number(lot.weight_remaining_grams) - taken((gp) => gp.lot_id === lotId);
+    // nothing due typed yet: offer the whole lot
+    const grams = due > 0 ? Math.min(held, Math.max(due - others, 0)) : held;
+    return grams > 0 ? String(Number(grams.toFixed(3))) : "";
+  }
+
+  const noLot = (gp: GoldPaymentDraft) => checked && !gp.lot_id;
+  const noGrams = (gp: GoldPaymentDraft) => checked && !(Number(gp.grams) > 0);
+
   async function handleSubmit() {
+    if (goldUsesGold && goldPaymentsNow.some((gp) => !gp.lot_id || !(Number(gp.grams) > 0))) {
+      setChecked(true);
+      setError(sp.goldLineIncomplete);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -130,6 +169,7 @@ export default function NewPurchasePage() {
           if (it.item_kind === "PURE_GOLD") {
             out.weight_grams = it.weight_grams;
             out.karat = it.karat;
+            if (it.lot_label.trim()) out.lot_label = it.lot_label;
           } else if (it.item_kind === "COIN") {
             out.coin_type_id = it.type_id;
             out.quantity = Number(it.quantity);
@@ -141,6 +181,7 @@ export default function NewPurchasePage() {
               name_en: it.product.name_en,
               name_ar: it.product.name_ar,
               category: it.product.category,
+              category_id: it.product.category_id || null,
               karat: it.karat,
               weight_grams: it.weight_grams,
               margin_percent: it.product.margin_percent,
@@ -155,7 +196,7 @@ export default function NewPurchasePage() {
         }),
       };
       if (goldUsesCash) {
-        body.total_cash_due = totalCashDue || "0";
+        body.total_cash_due = cashDue || "0";
         body.cash_paid_at_creation = cashPaidNow || "0";
       } else {
         body.total_cash_due = "0";
@@ -232,16 +273,21 @@ export default function NewPurchasePage() {
             label that names several controls is a fieldset legend instead. */}
         {goldUsesCash && (
           <div className="grid grid-cols-2 gap-4">
+            <div>
             <label className="block">
               <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{sp.totalCashDue}</span>
               <input
                 type="number"
                 step="0.01"
-                value={totalCashDue}
+                value={cashDue}
                 onChange={(e) => setTotalCashDue(e.target.value)}
-                className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold"
+                readOnly={dueFromItems}
+                aria-describedby={dueFromItems ? dueHintId : undefined}
+                className="w-full border border-gray-200 rounded px-3 py-2.5 text-sm focus:outline-none focus:border-gold read-only:bg-gray-50 read-only:text-gray-600"
               />
             </label>
+            {dueFromItems && <p id={dueHintId} className="text-[10px] text-gray-400 mt-1">{sp.cashDueFromItems}</p>}
+            </div>
             <div>
               <label className="block">
                 <span className="block text-xs text-gray-400 uppercase tracking-widest mb-1">{sp.cashPaidNow}</span>
@@ -254,7 +300,7 @@ export default function NewPurchasePage() {
                 />
               </label>
               <p className="text-[10px] text-gray-400 mt-1">
-                {differenceBefore}<Ltr>{formatUSD(Math.max(0, Number(totalCashDue) - Number(cashPaidNow)))}</Ltr>{differenceAfter}
+                {differenceBefore}<Ltr>{formatUSD(Math.max(0, Number(cashDue) - Number(cashPaidNow)))}</Ltr>{differenceAfter}
               </p>
             </div>
           </div>
@@ -323,20 +369,21 @@ export default function NewPurchasePage() {
                       </select>
                       <select
                         aria-label={sp.lot}
+                        aria-invalid={noLot(gp)}
                         value={gp.lot_id}
                         onChange={(e) => {
                           const next = [...goldPaymentsNow];
-                          next[idx] = { ...next[idx], lot_id: e.target.value };
+                          next[idx] = { ...next[idx], lot_id: e.target.value, grams: fillGrams(idx, e.target.value) };
                           setGoldPaymentsNow(next);
                         }}
-                        className="flex-1 border border-gray-200 rounded px-2 py-1.5 text-xs font-mono focus:outline-none focus:border-gold"
+                        className={`flex-1 border ${noLot(gp) ? "border-red-500" : "border-gray-200"} rounded px-2 py-1.5 text-xs focus:outline-none focus:border-gold`}
                       >
                         <option value="">{sp.pickLot}</option>
                         {lotData?.items
                           .filter((l) => l.karat === gp.karat && !l.is_depleted)
                           .map((l) => (
                             <option key={l.id} value={l.id}>
-                              {`${l.id.slice(0, 8)}… · ${Number(l.weight_remaining_grams).toFixed(3)}g`}
+                              {`${lotName(l)} · ${formatGrams(l.weight_remaining_grams)}g`}
                             </option>
                           ))}
                       </select>
@@ -346,13 +393,14 @@ export default function NewPurchasePage() {
                         max={lot ? lot.weight_remaining_grams : undefined}
                         placeholder={sp.grams}
                         aria-label={sp.grams}
+                        aria-invalid={noGrams(gp)}
                         value={gp.grams}
                         onChange={(e) => {
                           const next = [...goldPaymentsNow];
                           next[idx] = { ...next[idx], grams: e.target.value };
                           setGoldPaymentsNow(next);
                         }}
-                        className="w-28 border border-gray-200 rounded px-2 py-1.5 text-xs focus:outline-none focus:border-gold"
+                        className={`w-28 border ${noGrams(gp) ? "border-red-500" : "border-gray-200"} rounded px-2 py-1.5 text-xs focus:outline-none focus:border-gold`}
                       />
                       <button
                         onClick={() => setGoldPaymentsNow(goldPaymentsNow.filter((_, i) => i !== idx))}
@@ -388,8 +436,8 @@ export default function NewPurchasePage() {
                     const over = picked > due;
                     return (
                       <span key={k} className="me-3">
-                        {k}: <span className={`font-mono ${over ? "text-red-600" : ""}`}>{picked.toFixed(3)}</span>
-                        <span className="text-gray-400"> / {due.toFixed(3)}g</span>
+                        {k}: <span className={`font-mono ${over ? "text-red-600" : ""}`}>{formatGrams(picked)}</span>
+                        <span className="text-gray-400"> / {formatGrams(due)}g</span>
                       </span>
                     );
                   })}
@@ -472,8 +520,9 @@ function ItemEditor({
   ounceData?: UnitTypeListResponse;
   goldUsesCash: boolean;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const stoneHintId = useId();
+  const { data: categories } = useSWR<Category[]>("/categories", apiFetcher);
   const sp = t.supplierPurchase;
   // These controls have no visible label (the placeholder is the only hint),
   // so each carries a translated aria-label; the group names the item.
@@ -530,7 +579,7 @@ function ItemEditor({
       </div>
 
       {item.item_kind === "PURE_GOLD" && (
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           <select
             aria-label={sp.karat}
             value={item.karat}
@@ -546,6 +595,14 @@ function ItemEditor({
             aria-label={sp.weight}
             value={item.weight_grams}
             onChange={(e) => onChange({ weight_grams: e.target.value })}
+            className="border border-gray-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-gold bg-white"
+          />
+          <input
+            placeholder={t.lots.lotNamePlaceholder}
+            aria-label={t.lots.lotName}
+            maxLength={80}
+            value={item.lot_label}
+            onChange={(e) => onChange({ lot_label: e.target.value })}
             className="border border-gray-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-gold bg-white"
           />
           <input
@@ -629,13 +686,30 @@ function ItemEditor({
             onChange={(e) => onChange({ product: { ...item.product, name_ar: e.target.value } })}
             className="border border-gray-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-gold bg-white col-span-2 text-start"
           />
-          <input
-            placeholder={sp.category}
-            aria-label={sp.category}
-            value={item.product.category}
-            onChange={(e) => onChange({ product: { ...item.product, category: e.target.value } })}
-            className="border border-gray-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-gold bg-white"
-          />
+          {categories?.length ? (
+            <select
+              aria-label={sp.category}
+              value={item.product.category_id}
+              onChange={(e) => {
+                const cat = categories.find((c) => c.id === e.target.value);
+                onChange({ product: { ...item.product, category_id: e.target.value, category: cat?.name_en ?? "" } });
+              }}
+              className="border border-gray-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-gold bg-white"
+            >
+              <option value="">{t.products.selectCategory}</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{lang === "ar" && c.name_ar ? c.name_ar : c.name_en}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              placeholder={sp.category}
+              aria-label={sp.category}
+              value={item.product.category}
+              onChange={(e) => onChange({ product: { ...item.product, category: e.target.value } })}
+              className="border border-gray-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-gold bg-white"
+            />
+          )}
           <select
             aria-label={sp.karat}
             value={item.karat}

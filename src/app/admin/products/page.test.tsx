@@ -187,3 +187,27 @@ describe("products list — adjust a product's stock (I2)", () => {
     list.items[0] = product({});
   });
 });
+
+describe("products list — a failed status toggle is shown, not swallowed (audit #20)", () => {
+  const patch = vi.mocked(apiMock.patch);
+  afterEach(() => { patch.mockReset(); mutate.mockClear(); });
+
+  it("shows the server's reason and does not refresh", async () => {
+    patch.mockRejectedValue(new ApiError(409, "Product is melted"));
+    renderPage("en");
+    fireEvent.click(screen.getAllByRole("button", { name: en.products.deactivate })[0]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Product is melted");
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("a double click sends one toggle", async () => {
+    let resolve!: (v: unknown) => void;
+    patch.mockReturnValue(new Promise((r) => { resolve = r; }));
+    renderPage("en");
+    const btn = screen.getAllByRole("button", { name: en.products.deactivate })[0];
+    fireEvent.click(btn); fireEvent.click(btn);
+    expect(patch).toHaveBeenCalledTimes(1);
+    resolve({});
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+  });
+});

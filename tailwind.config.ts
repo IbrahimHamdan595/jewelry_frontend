@@ -24,6 +24,9 @@ const config: Config = {
           completed: "#2D6A4F",
           refunded: "#B8860B",
           voided: "#8B2020",
+          // Waiting at the cashier, and closed before payment.
+          pending: "#1D4E89",
+          cancelled: "#6B7280",
         },
       },
       fontFamily: {

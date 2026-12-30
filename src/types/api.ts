@@ -20,7 +20,12 @@ export interface Category {
   is_active: boolean;
   created_at: string;
 }
-export type OrderStatus = "COMPLETED" | "REFUNDED" | "PARTIALLY_REFUNDED" | "VOIDED";
+/**
+ * PENDING: created on the POS (showroom), stock reserved, not yet paid.
+ * COMPLETED: paid at the cashier — shown as "Paid".
+ * CANCELLED: a pending order closed without payment (stock returned).
+ */
+export type OrderStatus = "PENDING" | "COMPLETED" | "REFUNDED" | "PARTIALLY_REFUNDED" | "VOIDED" | "CANCELLED";
 /**
  * Mirrors the backend PaymentMethod enum (app/models/__init__.py). CREDIT is a
  * sale on account (accounts receivable): the till never offers it, but an order
@@ -29,10 +34,11 @@ export type OrderStatus = "COMPLETED" | "REFUNDED" | "PARTIALLY_REFUNDED" | "VOI
 export type PaymentMethod = "CASH" | "CARD" | "MIXED" | "CREDIT";
 /**
  * Mirrors the backend Role enum (jewelry_backend/app/models/__init__.py).
- * MANAGER is reserved there for a future approvals role and has no screens;
- * see src/lib/access.ts for what each role may open.
+ * MANAGER is reserved there for a future approvals role and has no screens.
+ * SALES is showroom staff: they build orders on the POS and the cashier takes
+ * the money. See src/lib/access.ts for what each role may open.
  */
-export type Role = "ADMIN" | "CASHIER" | "ACCOUNTANT" | "MANAGER";
+export type Role = "ADMIN" | "CASHIER" | "ACCOUNTANT" | "MANAGER" | "SALES";
 
 export type ProductStatus = "AVAILABLE" | "SOLD" | "MELTED" | "RESERVED" | "INACTIVE";
 
@@ -118,8 +124,10 @@ export interface Order {
   id: string;
   order_number: string;
   status: OrderStatus;
-  payment_method: PaymentMethod;
+  /** null until the cashier collects payment. */
+  payment_method: PaymentMethod | null;
   customer_name: string | null;
+  /** Who created the order (the showroom / POS user). */
   cashier_id: string;
   cashier: Cashier;
   subtotal: number;
@@ -133,21 +141,111 @@ export interface Order {
   voided_at: string | null;
   voided_by: string | null;
   void_reason: string | null;
+  /** When / by whom the money was taken (null while PENDING). */
+  paid_at?: string | null;
+  paid_by?: string | null;
+  paid_by_user?: Cashier | null;
+  /** The customer the showroom captured (null for an anonymous till sale). */
+  customer_id?: string | null;
+  customer?: CustomerBrief | null;
   created_at: string;
   items: OrderItem[];
+}
+
+export interface CustomerBrief {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+}
+
+/** POS: a returning customer matched by phone (GET /customers/lookup). */
+export interface CustomerLookup extends CustomerBrief {
+  paid_orders: number;
+}
+
+/** The customer details the showroom sends with a new order. */
+export interface CustomerInput {
+  name: string;
+  phone: string;
+  email?: string | null;
+  notes?: string | null;
+}
+
+export interface CustomerStats {
+  paid_orders: number;
+  pending_orders: number;
+  cancelled_orders: number;
+  total_spent: Money;
+  avg_order_value: Money;
+  last_order_at: string | null;
+}
+
+export interface CustomerRow extends CustomerBrief, CustomerStats {
+  created_at: string;
+}
+
+export interface CustomerListResponse {
+  items: CustomerRow[];
+  total: number;
+}
+
+/** A product the customer ordered: `orders` counts every order it was on
+ *  (interest); `bought_qty` what they paid for and kept; `not_bought_qty`
+ *  what sat on pending or cancelled orders. */
+export interface CustomerInterestItem {
+  product_code: string;
+  product_name: string;
+  item_kind: OrderItemKind;
+  karat: Karat;
+  orders: number;
+  bought_qty: number;
+  not_bought_qty: number;
+  last_at: string | null;
+}
+
+export interface CustomerInterestBucket {
+  key: string;
+  label_en: string;
+  label_ar: string | null;
+  bought_qty: number;
+  not_bought_qty: number;
+}
+
+export interface CustomerOrderRow {
+  id: string;
+  order_number: string;
+  status: OrderStatus;
+  payment_method: PaymentMethod | null;
+  total_usd: Money;
+  item_count: number;
+  created_at: string;
+  paid_at: string | null;
+}
+
+export interface CustomerDetail extends CustomerBrief {
+  notes: string | null;
+  created_at: string;
+  created_by_name: string | null;
+  stats: CustomerStats;
+  top_items: CustomerInterestItem[];
+  categories: CustomerInterestBucket[];
+  karats: CustomerInterestBucket[];
+  orders: CustomerOrderRow[];
 }
 
 export interface OrderSummary {
   id: string;
   order_number: string;
   status: OrderStatus;
-  payment_method: PaymentMethod;
+  payment_method: PaymentMethod | null;
   customer_name: string | null;
   cashier: Cashier;
   total_usd: number;
   total_lbp: number;
   item_count: number;
   created_at: string;
+  paid_at?: string | null;
 }
 
 export interface OrderListResponse {
@@ -294,6 +392,8 @@ export interface Lot {
   cost_basis_usd: number;
   acquired_at: string;
   notes: string | null;
+  /** The owner's name for the lot; null when none was given. */
+  label: string | null;
   is_depleted: boolean;
   created_at: string;
   updated_at: string;
@@ -335,9 +435,13 @@ export interface LedgerEntry {
   id: string;
   event_type: string;
   actor_user_id: string;
+  /** The actor's name, null when the user is gone. */
+  actor_name: string | null;
   occurred_at: string;
   ref_type: string;
   ref_id: string;
+  /** A readable name for the referenced row (product, lot, supplier…), null when it has none. */
+  ref_label: string | null;
   payload: Record<string, unknown>;
   created_at: string;
 }
@@ -381,6 +485,20 @@ export interface UnitType {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+/** GET /inventory/holdings: one row per piece on hand (a lot or a used piece has no code; a lot has no qty). */
+export interface HoldingItem {
+  source: "products" | "coins" | "ounces" | "lots" | "used";
+  karat: Karat;
+  group_en: string | null;
+  group_ar: string | null;
+  id: string;
+  code: string | null;
+  name_en: string | null;
+  name_ar: string | null;
+  qty: number | null;
+  grams: string;
 }
 
 export interface UnitTypeListResponse {

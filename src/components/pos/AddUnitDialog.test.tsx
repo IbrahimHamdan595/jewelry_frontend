@@ -120,6 +120,15 @@ describe("AddUnitDialog — labels and i18n (NEX-64)", () => {
     expect(line).toMatchObject({ kind: "COIN", coinTypeId: "c1", code: "FN-COIN-22K-0001", karat: "K22", weightGrams: 7.2, quantity: 3, unitPrice: 1000, finalPrice: 3000, goldRate24k: 141.66 });
   });
 
+  it("a fractional quantity (1.5) adds whole pieces only (re-audit)", () => {
+    renderDialog("ar");
+    fireEvent.click(screen.getByRole("button", { name: /Ottoman Lira/ }));
+    fireEvent.change(screen.getByLabelText(ar.pos.qty), { target: { value: "2.5" } });
+    fireEvent.click(screen.getByRole("button", { name: ar.pos.addToCart }));
+    const [line] = JSON.parse(sessionStorage.getItem(CART_STORAGE_KEY) ?? "{}").items;
+    expect(line).toMatchObject({ quantity: 2, finalPrice: 2000 });
+  });
+
   it("refuses more than is on hand — the button stays disabled", () => {
     const { onAdded } = renderDialog("ar");
     fireEvent.click(screen.getByRole("button", { name: /Ottoman Lira/ }));

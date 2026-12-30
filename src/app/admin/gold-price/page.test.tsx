@@ -225,6 +225,21 @@ describe("gold price — the override still does what it did", () => {
     expect(hook.refresh).not.toHaveBeenCalled();
   });
 
+  it("a rate far from the live one is held back: the admin sees why and can confirm it", async () => {
+    api.post.mockRejectedValueOnce(new ApiError(422, "Rate 9.5 is more than 20% away from the last live rate 95.00. Check it, then confirm."));
+    api.post.mockResolvedValueOnce({});
+    renderPage("ar");
+    const g = ar.goldPrice;
+    fireEvent.change(screen.getByLabelText(g.rateInputLabel), { target: { value: "9.5" } });
+    fireEvent.change(screen.getByLabelText(g.reasonInputLabel), { target: { value: "feed is down" } });
+    fireEvent.click(screen.getByRole("button", { name: g.setOverride }));
+    expect(await screen.findByText(g.overrideFar)).toBeInTheDocument();
+    expect(hook.refresh).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: g.overrideConfirm }));
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/gold-price/override", { rate_24k: 9.5, reason: "feed is down", confirm: true }));
+    await waitFor(() => expect(hook.refresh).toHaveBeenCalled());
+  });
+
   it("clearing an override deletes it, then refreshes", async () => {
     hook.rate = OVERRIDE;
     renderPage("ar");

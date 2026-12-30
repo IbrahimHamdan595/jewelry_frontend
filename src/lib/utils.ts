@@ -1,20 +1,31 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { Money } from "@/types/api";
+import type { Karat, Money, OrderStatus } from "@/types/api";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const KARAT_PURITY: Record<string, number> = {
+/**
+ * No money changed hands on this order: it is waiting at the cashier
+ * (PENDING) or was closed before payment (CANCELLED). It has no receipt
+ * (the backend answers 409) and nothing to void or refund.
+ */
+export function isUnpaid(status: OrderStatus): boolean {
+  return status === "PENDING" || status === "CANCELLED";
+}
+
+const KARAT_PURITY: Record<string, number> = {
   K18: 0.750,
   K21: 0.875,
+  K22: 0.917,
   K24: 0.999,
 };
 
 export const KARAT_LABEL: Record<string, string> = {
   K18: "18K",
   K21: "21K",
+  K22: "22K",
   K24: "24K",
 };
 
@@ -49,8 +60,21 @@ export function karatMarkups(s?: { markup_k18?: unknown; markup_k21?: unknown; m
   return { K18: Number(s?.markup_k18 ?? 0), K21: Number(s?.markup_k21 ?? 0), K24: Number(s?.markup_k24 ?? 0) };
 }
 
-function round(n: number, places = 2) {
-  return Math.round(n * 10 ** places) / 10 ** places;
+function round(n: number) {
+  return round2(n, "up");
+}
+
+/**
+ * Cents the way the backend's Decimal rounds them: "even" (banker's: a tie goes to the even cent) for an order's VAT and
+ * discount, "up" (a tie goes away from zero) for prices. The float is first cut to 6 places, so 416.11499999 (really
+ * 416.115) rounds as the decimal it stands for.
+ */
+export function round2(n: number, mode: "even" | "up"): number {
+  const x = Number((n * 100).toFixed(6));
+  const f = Math.floor(x);
+  if (x - f !== 0.5) return Math.round(x) / 100;
+  if (mode === "up") return (x > 0 ? f + 1 : f) / 100;
+  return (f % 2 === 0 ? f : f + 1) / 100;
 }
 
 /** What a money cell shows when there is no finite number to show. */
@@ -112,6 +136,15 @@ export function formatDecimal(n: Money | null | undefined, places = 2) {
   const v = toFiniteNumber(n);
   return v === null ? MISSING_AMOUNT : v.toFixed(places);
 }
+
+/** Grams as shown everywhere: three decimals and en-US separators, whatever the browser's locale. */
+export function formatGrams(n: Money | null | undefined) {
+  const v = toFiniteNumber(n);
+  return v === null ? MISSING_AMOUNT : v.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+}
+
+/** The karats the shop deals in, lightest first. */
+export const KARATS: readonly Karat[] = ["K18", "K21", "K22", "K24"];
 
 /** A per-gram gold rate: "$141.66". Ungrouped, as the rate cards always showed it. */
 export function formatRate(n: Money | null | undefined) {

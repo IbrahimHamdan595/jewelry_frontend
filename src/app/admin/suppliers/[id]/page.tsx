@@ -6,10 +6,11 @@ import useSWR from "swr";
 import { ArrowLeft, Plus, Banknote, Coins } from "lucide-react";
 import { apiFetcher, api, errorMessage } from "@/lib/api-client";
 import { ErrorState } from "@/components/ui/error-state";
-import { formatUSD } from "@/lib/utils";
+import { formatGrams, formatUSD, KARATS } from "@/lib/utils";
 import { Skeleton, SkeletonText, CardSkeleton } from "@/components/ui/skeleton";
 import { useLang } from "@/context/LanguageContext";
 import { useFormat } from "@/hooks/useFormat";
+import { useLotName } from "@/hooks/useLotName";
 import { Ltr } from "@/components/shared/Ltr";
 import type {
   Karat,
@@ -20,7 +21,6 @@ import type {
   SupplierPurchase,
 } from "@/types/api";
 
-const KARATS: Karat[] = ["K18", "K21", "K22", "K24"];
 
 export default function SupplierDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -131,7 +131,7 @@ export default function SupplierDetailPage() {
                       {/* A number and its unit read left-to-right in both
                           languages: isolated, so the gap stays between them. */}
                       <Ltr>
-                        {Number(b.balance).toFixed(3)}
+                        {formatGrams(b.balance)}
                         <span className="text-xs text-gray-400 ms-1">g</span>
                       </Ltr>
                     </span>
@@ -281,7 +281,7 @@ function PurchasesTable({ purchases }: { purchases: SupplierPurchase[] }) {
                     return (
                       <div key={k}>
                         <span className="text-gray-500">{k}</span>{" "}
-                        {`${Number(due).toFixed(3)}g / ${Number(paid).toFixed(3)}g`}
+                        {`${formatGrams(due)}g / ${formatGrams(paid)}g`}
                       </div>
                     );
                   })
@@ -344,7 +344,7 @@ function PaymentsTable({ payments }: { payments: SupplierPayment[] }) {
                 )}
               </td>
               <td className="px-4 py-3 text-sm font-semibold text-gray-800">
-                {p.unit === "CASH" ? formatUSD(Number(p.amount)) : `${Number(p.amount).toFixed(3)}g`}
+                {p.unit === "CASH" ? formatUSD(Number(p.amount)) : `${formatGrams(p.amount)}g`}
               </td>
               <td className="px-4 py-3 text-xs font-mono text-gray-500">
                 {p.source_lot_ids?.length ? p.source_lot_ids.map((l) => l.slice(0, 8) + "…").join(", ") : "—"}
@@ -454,6 +454,7 @@ function GoldPaymentDialog({
   onSaved: () => void | Promise<void>;
 }) {
   const { t } = useLang();
+  const lotName = useLotName();
   const su = t.suppliers;
   const firstKarat = (goldBalances[0]?.karat ?? "K21") as Karat;
   const [karat, setKarat] = useState<Karat>(firstKarat);
@@ -521,7 +522,7 @@ function GoldPaymentDialog({
                 const owed = Number(goldBalances.find((b) => b.karat === k)?.balance ?? 0);
                 return (
                   <option key={k} value={k} disabled={owed === 0}>
-                    {owed > 0 ? su.karatOwed(k, owed.toFixed(3)) : su.karatNoneOwed(k)}
+                    {owed > 0 ? su.karatOwed(k, formatGrams(owed)) : su.karatNoneOwed(k)}
                   </option>
                 );
               })}
@@ -529,10 +530,10 @@ function GoldPaymentDialog({
           </label>
           <div className="col-span-2 flex items-center justify-between bg-gray-50 rounded px-4 py-2 text-xs">
             <span className="text-gray-500">{su.outstandingKarat(karat)}</span>
-            <span className="font-mono font-semibold text-gray-800">{outstandingForKarat.toFixed(3)}g</span>
+            <span className="font-mono font-semibold text-gray-800">{formatGrams(outstandingForKarat)}g</span>
             <span className="text-gray-500">{su.totalPicked}</span>
             <span className={`font-mono font-semibold ${totalGrams > outstandingForKarat ? "text-red-600" : "text-gray-800"}`}>
-              {totalGrams.toFixed(3)}g
+              {formatGrams(totalGrams)}g
             </span>
           </div>
         </div>
@@ -562,10 +563,8 @@ function GoldPaymentDialog({
                       }}
                       className="row-span-2 rounded border-gray-300"
                     />
-                    <span className="font-mono">{`${lot.id.slice(0, 12)}…`}</span>
-                    <span className="text-gray-500">
-                      {`${su.lotRemaining(Number(lot.weight_remaining_grams).toFixed(3))} · ${su.lotSource[lot.source] ?? lot.source}`}
-                    </span>
+                    <span>{lotName(lot)}</span>
+                    <span className="text-gray-500">{su.lotRemaining(formatGrams(lot.weight_remaining_grams))}</span>
                   </label>
                   {picked && (
                     <input
@@ -573,7 +572,7 @@ function GoldPaymentDialog({
                       step="0.001"
                       max={lot.weight_remaining_grams}
                       placeholder={su.gramsPlaceholder}
-                      aria-label={su.gramsFromLot(`${lot.id.slice(0, 12)}…`)}
+                      aria-label={su.gramsFromLot(lotName(lot))}
                       value={picks[pickIdx]?.grams ?? ""}
                       onChange={(e) => {
                         const newPicks = [...picks];
@@ -607,7 +606,7 @@ function GoldPaymentDialog({
             disabled={saving || picks.length === 0 || totalGrams <= 0 || totalGrams > outstandingForKarat}
             className="px-4 py-2 bg-gold hover:bg-gold-dark text-white text-sm rounded disabled:opacity-60"
           >
-            {saving ? su.saving : su.payGold(totalGrams.toFixed(3), karat)}
+            {saving ? su.saving : su.payGold(formatGrams(totalGrams), karat)}
           </button>
         </div>
       </div>
