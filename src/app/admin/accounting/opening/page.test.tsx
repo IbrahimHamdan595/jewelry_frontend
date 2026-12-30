@@ -6,7 +6,7 @@ import { canAccess } from "@/lib/access";
 import { renderWithSwitch } from "@/test/language-shell";
 import en from "@/i18n/en";
 
-const lib = vi.hoisted(() => ({ opening: vi.fn(), createInvoice: vi.fn(), listCustomers: vi.fn(), post: vi.fn(), settings: vi.fn() }));
+const lib = vi.hoisted(() => ({ opening: vi.fn(), createInvoice: vi.fn(), listCustomers: vi.fn(), post: vi.fn(), settings: vi.fn(), suppliers: vi.fn() }));
 vi.mock("@/lib/accounting", () => ({
   accounting: { opening: lib.opening },
   ar: { createInvoice: lib.createInvoice, listCustomers: lib.listCustomers },
@@ -15,7 +15,7 @@ vi.mock("@/lib/api-client", async (orig) => ({
   ...(await orig<typeof import("@/lib/api-client")>()),
   api: { post: lib.post },
   apiFetcher: vi.fn((path: string) =>
-    path === "/settings" ? lib.settings() : Promise.resolve({ items: [{ id: "s1", name: "Gold Souk Ltd" }] })),
+    path === "/settings" ? lib.settings() : lib.suppliers(path)),
 }));
 
 const o = en.accounting.opening;
@@ -35,6 +35,7 @@ beforeEach(() => {
   for (const fn of Object.values(lib)) fn.mockReset();
   lib.listCustomers.mockResolvedValue({ items: [{ id: "c1", name: "Rima Haddad", phone: null, currency: "USD", credit_limit: null }] });
   lib.post.mockResolvedValue({ id: "p1" });
+  lib.suppliers.mockResolvedValue({ items: [{ id: "s1", name: "Gold Souk Ltd" }], total: 1 });
   localStorage.clear();
 });
 
@@ -181,6 +182,23 @@ describe("opening balances", () => {
     await ready();
     expect(await screen.findByRole("option", { name: "Rima Haddad" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Nabil Khoury" })).toBeNull();
+  });
+
+  it("reads every page of suppliers and lists them by name", async () => {
+    // The API sends the newest first, 100 at most.
+    const all = Array.from({ length: 101 }, (_, i) => ({ id: `s${i}`, name: i === 100 ? "Gold Souk Ltd" : `Supplier ${String(200 - i)}` }));
+    lib.suppliers.mockImplementation(async (path: string) => {
+      const q = new URLSearchParams(path.split("?")[1]);
+      const [page, size] = [Number(q.get("page")), Number(q.get("page_size"))];
+      return { items: all.slice((page - 1) * size, page * size), total: all.length };
+    });
+    await ready();
+    const names = Array.from(screen.getAllByRole("combobox")[0].querySelectorAll("option")).slice(1).map((x) => x.textContent);
+    expect(names).toHaveLength(101);
+    expect(names.slice(0, 2)).toEqual(["Gold Souk Ltd", "Supplier 101"]);
+    expect(lib.suppliers.mock.calls.map(([p]) => p)).toEqual([
+      "/suppliers?is_active=true&page_size=100&page=1", "/suppliers?is_active=true&page_size=100&page=2",
+    ]);
   });
 
   it("settings failed to load: all three forms stay disabled and the error shows", async () => {

@@ -41,6 +41,17 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
+const PAGE_SIZE = 100;
+/** Every active supplier by name, page after page. */
+async function allSuppliers(): Promise<Supplier[]> {
+  const all: Supplier[] = [];
+  for (let page = 1; ; page++) {
+    const { items, total } = await apiFetcher<{ items: Supplier[]; total: number }>(`/suppliers?is_active=true&page_size=${PAGE_SIZE}&page=${page}`);
+    all.push(...items);
+    if (items.length < PAGE_SIZE || all.length >= total) return all.sort((a, b) => a.name.localeCompare(b.name));
+  }
+}
+
 type SupplierDebt = { key: number; supplier: Supplier; cash: string | null; grams: Record<string, string> };
 
 export default function OpeningBalances() {
@@ -54,7 +65,7 @@ export default function OpeningBalances() {
   const [customers, setCustomers] = useState<CustomerT[]>([]);
   useEffect(() => {
     apiFetcher<Settings>("/settings").then((s) => setAutoPost(s.accounting_auto_post_enabled === true)).catch((e) => setFailure({ err: e, during: "load" }));
-    apiFetcher<{ items: Supplier[] }>("/suppliers?is_active=true&page_size=200").then((r) => setSuppliers(r.items)).catch((e) => setFailure({ err: e, during: "load" }));
+    allSuppliers().then(setSuppliers).catch((e) => setFailure({ err: e, during: "load" }));
     // USD only until the accountant answers on LBP customers; an LBP customer's invoice would post the amount as LBP.
     ar.listCustomers().then((r) => setCustomers(r.items.filter((x) => x.currency === "USD"))).catch((e) => setFailure({ err: e, during: "load" }));
   }, []);
