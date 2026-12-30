@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { LogOut, Search, Receipt as ReceiptIcon } from "lucide-react";
 import { api, apiFetcher, errorMessage } from "@/lib/api-client";
 import { logout } from "@/lib/auth";
+import { refusalMessage } from "@/lib/refusals";
 import { cn, formatLBP, formatUSD } from "@/lib/utils";
 import { useFormat } from "@/hooks/useFormat";
 import { useLang } from "@/context/LanguageContext";
@@ -222,7 +223,7 @@ function OrderPanel({ orderId, onChanged, onPaid }: { orderId: string; onChanged
       onChanged();
       onPaid(orderId);
     } catch (e) {
-      setDialogError(errorMessage(e, c.payFailed));
+      setDialogError(refusalMessage(e, c.payFailed, t));
       // Someone else may have paid or cancelled it meanwhile: show what it is now.
       mutate();
       onChanged();
@@ -284,7 +285,7 @@ function OrderPanel({ orderId, onChanged, onPaid }: { orderId: string; onChanged
             <div className="min-w-0">
               <div className="text-pos-cream text-sm truncate">{it.product_name}</div>
               <div className="text-pos-gray/70 text-[11px] font-mono mt-0.5">
-                <Ltr>{it.product_code}</Ltr> · {it.karat} · {Number(it.weight_grams)}g
+                <Ltr>{it.product_code}</Ltr> · <Ltr>{it.karat}</Ltr> · <Ltr>{Number(it.weight_grams)}</Ltr>{t.dashboard.grams}
               </div>
             </div>
             <div className="text-end shrink-0">

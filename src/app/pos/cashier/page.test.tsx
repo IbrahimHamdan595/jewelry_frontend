@@ -134,6 +134,18 @@ describe("cashier desk", () => {
     expect(swr.mutate).toHaveBeenCalled();      // re-read: someone else may have closed it
   });
 
+  it.each([["en", en], ["ar", ar]] as const)("a refusal the desk knows is worded in the interface language (%s)", async (lang, dict) => {
+    api.post.mockRejectedValue(new ApiError(409, "This order was priced on 2026-12-29 and gold has moved since. Cancel it and ring it again at today's price."));
+    renderPage(lang);
+    openFirst(dict as unknown as typeof en);
+    fireEvent.click(screen.getByRole("button", { name: dict.cashier.collect("$1,484.00") }));
+    confirmWith(dict.confirm.collectConfirm);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(dict.cashier.pricedOnOldDay("2026-12-29"));
+    expect(alert).toHaveTextContent("2026-12-29");
+    if (lang === "ar") expect(alert.textContent).not.toMatch(/[A-Za-z]/);
+  });
+
   it("cancelling needs a reason, then sends it", async () => {
     renderPage();
     openFirst();
@@ -188,5 +200,11 @@ describe("cashier desk", () => {
       expect(screen.getAllByText(text).length, text).toBeGreaterThan(0);
     }
     expect(screen.getByRole("button", { name: ar.cashier.collect("$1,484.00") })).toBeInTheDocument();
+  });
+
+  it.each([["en", en, "5.25g"], ["ar", ar, "5.25غ"]] as const)("weights carry the unit of the interface language (%s)", (lang, dict, weight) => {
+    renderPage(lang);
+    openFirst(dict as unknown as typeof en);
+    expect(screen.getByText("Gold Ring").nextElementSibling).toHaveTextContent(`FN-21K-0001 · K21 · ${weight}`);
   });
 });

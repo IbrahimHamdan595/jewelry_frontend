@@ -15,7 +15,8 @@ import { CheckoutConfirmDialog } from "@/components/pos/CheckoutConfirmDialog";
 import { EMPTY_CUSTOMER, customerReady, type CustomerDraft } from "@/components/pos/CustomerFields";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { TodayInBeirut } from "@/components/shared/TodayInBeirut";
-import { api, errorMessage, errorStatus } from "@/lib/api-client";
+import { api, errorStatus } from "@/lib/api-client";
+import { refusalMessage } from "@/lib/refusals";
 import { logout, getStoredUser } from "@/lib/auth";
 import { useLang } from "@/context/LanguageContext";
 import { cn, toFiniteNumber } from "@/lib/utils";
@@ -171,7 +172,7 @@ export default function POSPage() {
       // The guard's own sentence when it is a stale-rate refusal (its `message`
       // is the detail's readable part), any other reason the server gave, or
       // the translated fallback when it gave none.
-      setCheckoutError(errorMessage(err, t.checkout.failed));
+      setCheckoutError(refusalMessage(err, t.checkout.failed, t));
       // Pull the rate (and market_closed) and the prices now; don't wait for the
       // 30s poll. Without this the dialog shows the server's message over the old
       // total and a still-enabled button, which just 409s again.

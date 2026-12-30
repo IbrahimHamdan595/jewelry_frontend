@@ -76,6 +76,8 @@ export function Receipt({ data }: { data: ReceiptData }) {
   const { lang, isRTL, t: tr } = useLang();
   const r = tr.receipt;
   const isAr = lang === "ar";
+  // The mark after the Arabic unit keeps the rest of the left-to-right run (" · @ $350.00") in order.
+  const gram = isAr ? `${tr.dashboard.grams}\u200e` : tr.dashboard.grams;
 
   const t = data.totals;
   const hasDiscount = num(t.discount_amount) > 0;
@@ -141,7 +143,7 @@ export function Receipt({ data }: { data: ReceiptData }) {
           const machine = [
             line.code,
             line.karat,
-            line.weight_grams != null ? `${line.weight_grams}g` : null,
+            line.weight_grams != null ? `${line.weight_grams}${gram}` : null,
             line.unit_price != null && num(line.quantity) > 1 ? `@ ${formatUSD(line.unit_price)}` : null,
           ].filter(Boolean).join(" · ");
           // A Decimal: a string on the wire. Read once; absent, zero or unreadable means no stones.

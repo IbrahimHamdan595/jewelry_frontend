@@ -124,8 +124,8 @@ describe("Receipt — printed in the active language (NEX-64)", () => {
     expect(sheet).toHaveTextContent("Gold Ring 💎");
     expect(sheet).toHaveTextContent("Ottoman Lira ×2");
     // The backend sends the karat label ("21K") — printed as is, never re-prefixed.
-    expect(sheet).toHaveTextContent(`FN-21K-0001 · 21K · 5.250g · ${ar.receipt.stonesLine("$120.00")}`);
-    expect(sheet).toHaveTextContent("FN-COIN-22K-0001 · 22K · 7.200g · @ $350.00");
+    expect(sheet).toHaveTextContent(`FN-21K-0001 · 21K · 5.250غ\u200e · ${ar.receipt.stonesLine("$120.00")}`);
+    expect(sheet).toHaveTextContent("FN-COIN-22K-0001 · 22K · 7.200غ\u200e · @ $350.00");
     expect(sheet).not.toHaveTextContent("K21K");
   });
 
@@ -135,8 +135,8 @@ describe("Receipt — printed in the active language (NEX-64)", () => {
       "+961 1 555 555",
       "601-123456",
       "ORD-20260908-001",
-      "FN-21K-0001 · 21K · 5.250g",
-      "FN-COIN-22K-0001 · 22K · 7.200g · @ $350.00",
+      "FN-21K-0001 · 21K · 5.250غ\u200e",
+      "FN-COIN-22K-0001 · 22K · 7.200غ\u200e · @ $350.00",
       "ORD-20260908-001",
     ]);
   });
@@ -173,7 +173,7 @@ describe("Receipt — printed in the active language (NEX-64)", () => {
     expect(isolated(container)).toContain("+961 70 000 000");
     expect(valueOf(r.cashier)).toBe("Maya");
     expect(valueOf(r.total)).toBe("$609.76");
-    expect(sheet).toHaveTextContent("21K · 5.000g");
+    expect(sheet).toHaveTextContent("21K · 5.000غ");
     expect(screen.getByText("Old bracelet, tested on the stone")).toBeInTheDocument();
     for (const absent of [ar.checkout.payment, ar.checkout.vatLine(11), r.lbpEquiv]) expect(screen.queryByText(absent), absent).toBeNull();
     expect(englishLeft(sheet, DATA)).toEqual([]);

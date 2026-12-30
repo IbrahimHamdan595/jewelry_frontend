@@ -712,6 +712,8 @@ export interface Translations {
     confirmTitle: string;
     confirmHint: string;
     priceChanged: string;
+    /** The server refused the total the dialog showed. */
+    totalChanged: (shown: string, today: string) => string;
     qty: string;
     walkIn: string;
     payment: string;
@@ -750,6 +752,8 @@ export interface Translations {
     collect: (total: string) => string;
     collecting: string;
     payFailed: string;
+    /** The server refused payment: the order is from an earlier day. */
+    pricedOnOldDay: (date: string) => string;
     paid: string;
     printReceipt: string;
     cancelOrder: string;
@@ -2411,6 +2415,7 @@ const en: Translations = {
     confirmTitle: "Confirm this order?",
     confirmHint: "Review the items and quantities. The customer pays at the cashier.",
     priceChanged: "The gold price changed after these items were scanned. Scan each piece again to update its price, so the customer sees the price they will pay.",
+    totalChanged: (shown, today) => `The price changed while you were checking out: the screen showed ${shown}, today's price is ${today}. Refresh and confirm again.`,
     qty: "Qty",
     walkIn: "Walk-in",
     payment: "Payment",
@@ -2445,6 +2450,7 @@ const en: Translations = {
     collect: (total) => `COLLECT ${total}`,
     collecting: "Processing…",
     payFailed: "Payment could not be recorded",
+    pricedOnOldDay: (date) => `This order was priced on ${date} and gold has moved since. Cancel it and ring it again at today's price.`,
     paid: "Paid",
     printReceipt: "Print receipt",
     cancelOrder: "Cancel order",

@@ -45,9 +45,9 @@ const SHAPES = [
   ["a decimal string", "asString", "141.66"],
 ] as const;
 
-function renderPage() {
+function renderPage(lang: "en" | "ar" = "en") {
   return render(
-    <LanguageProvider initialLang="en">
+    <LanguageProvider initialLang={lang}>
       <CartProvider vatPercent={11}>
         <POSPage />
       </CartProvider>
@@ -304,13 +304,14 @@ describe("POS sell — the server's total differs from the one on screen", () =>
     "/products/lookup/FN-21K-0001": { ...LOOKUP, gold_rate_24k: "145.20", final_price: "713.78" },
     "/coins/c1/price": { gold_rate_24k: "145.20", final_price: "522.21" },
   };
-  function openDialog() {
+  function openDialog(lang: "en" | "ar" = "en") {
+    const dict = (lang === "ar" ? ar : en) as typeof en;
     sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
     gold.refresh.mockImplementation(() => { gold.rate = { ...RATE.asNumber, rate_24k: 145.2 }; });
-    renderPage();
-    fillCustomer();
-    fireEvent.click(screen.getByRole("button", { name: en.checkout.checkoutTotal("$1,909.42") }));
-    fireEvent.click(screen.getByRole("button", { name: en.checkout.confirmComplete }));
+    renderPage(lang);
+    fillCustomer(dict);
+    fireEvent.click(screen.getByRole("button", { name: dict.checkout.checkoutTotal("$1,909.42") }));
+    fireEvent.click(screen.getByRole("button", { name: dict.checkout.confirmComplete }));
   }
 
   it("sends the total shown; a 409 shows the server's sentence, reprices every line, and the retry sends the new total", async () => {
@@ -330,6 +331,15 @@ describe("POS sell — the server's total differs from the one on screen", () =>
     fireEvent.click(await dialog.findByRole("button", { name: en.checkout.confirmComplete }));
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/pos/confirmation/o-1"));
     expect(api.post.mock.calls[1][1]).toMatchObject({ expected_total_usd: "1951.60" });
+  });
+
+  it("Arabic: the refusal is in Arabic and names both totals", async () => {
+    api.get.mockImplementation(async (path) => prices[path] ?? []);
+    api.post.mockRejectedValueOnce(new ApiError(409, sentence));
+    openDialog("ar");
+    const [, shown, today] = /showed (\S+), today's price is (\S+)\. /.exec(sentence)!;
+    expect(await within(screen.getByRole("dialog")).findByText(ar.checkout.totalChanged(shown, today))).toBeInTheDocument();
+    expect(ar.checkout.totalChanged(shown, today)).not.toMatch(/[A-Za-z]/);
   });
 
   it("a price that cannot be read again keeps its line, and the dialog stays usable", async () => {
