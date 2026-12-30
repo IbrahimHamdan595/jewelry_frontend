@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }), usePa
 // Signed in at the till: the header's tabs follow the role, and buybacks are the cashier's.
 const auth = vi.hoisted(() => {
   const cashier = { id: "u", email: "c@x.y", name: "سامي", role: "CASHIER", is_active: true };
-  return { cashier, stored: cashier as typeof cashier | null };
+  return { cashier, admin: { ...cashier, role: "ADMIN" }, stored: cashier as typeof cashier | null };
 });
 vi.mock("@/lib/auth", () => ({ logout: vi.fn(), getStoredUser: () => auth.stored, restoreUser: () => Promise.resolve(auth.cashier) }));
 
@@ -83,6 +83,7 @@ describe("POS buyback — a tab with a session but no stored user", () => {
 
 describe("POS buyback — labels and i18n (NEX-64)", () => {
   beforeEach(() => {
+    auth.stored = auth.cashier;
     nav.push.mockClear();
     api.post.mockReset();
     swr.byKey = { "/gold-price": RATE, "/coins?is_active=true&page_size=200": COINS, [COIN_QUOTE_KEY]: COIN_QUOTE, "/ounces?is_active=true&page_size=200": { items: [], total: 0, page: 1, page_size: 200 } };
@@ -135,7 +136,7 @@ describe("POS buyback — labels and i18n (NEX-64)", () => {
     // Pure gold, with a live quote on screen
     fireEvent.change(screen.getByLabelText(ar.products.weightGrams), { target: { value: "5" } });
     for (const text of [b.sellerName, b.phone, ar.products.karat, b.notesOptional]) expect(screen.getByLabelText(text), text).toBeInTheDocument();
-    for (const text of [b.spot24k, b.buybackMargin, b.paySeller, b.staleQuote]) expect(screen.getByText(text), text).toBeInTheDocument();
+    for (const text of [b.spot24k, b.paySeller, b.staleQuote]) expect(screen.getByText(text), text).toBeInTheDocument();
     expect(screen.getByRole("button", { name: b.record })).toBeInTheDocument();
     expect(englishLeft(container, DATA)).toEqual([]);
 
@@ -207,6 +208,7 @@ describe("POS buyback — language switcher (NEX-64)", () => {
 
 describe("POS buyback — what is sent is unchanged", () => {
   beforeEach(() => {
+    auth.stored = auth.cashier;
     nav.push.mockClear();
     api.post.mockReset();
     api.post.mockResolvedValue({ id: "bb-1" });
@@ -240,7 +242,21 @@ describe("POS buyback — what is sent is unchanged", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/buybacks", expect.objectContaining({ lot_label: "كسر من ريما" })));
   });
 
-  it("the quote card shows the server's figures untouched", () => {
+  it.each(["CASHIER", "SALES"])("the shop's margin is not shown to %s, sent or withheld by the server", (role) => {
+    auth.stored = { ...auth.cashier, role };
+    for (const quote of [QUOTE, { ...QUOTE, margin_mode: null, margin_value: null }]) {
+      swr.byKey[QUOTE_KEY] = quote;
+      const { container, unmount } = renderPage("en");
+      fireEvent.change(screen.getByLabelText(en.products.weightGrams), { target: { value: "5" } });
+      expect(screen.getByText("Pay seller").nextElementSibling).toHaveTextContent("$609.76");
+      expect(screen.queryByText("Buyback margin")).toBeNull();
+      expect(container).not.toHaveTextContent("$2.00");
+      unmount();
+    }
+  });
+
+  it("an admin's quote card shows the server's figures untouched, the margin included", () => {
+    auth.stored = auth.admin;
     renderPage("en");
     fireEvent.change(screen.getByLabelText(en.products.weightGrams), { target: { value: "5" } });
     const row = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
@@ -323,6 +339,7 @@ describe("POS buyback — what is sent is unchanged", () => {
 // figure into "$NaN/g" and a null one into a confident "$0.00/g".
 describe("POS buyback — quote figures are formatted, never NaN or a made-up zero (NEX-54)", () => {
   beforeEach(() => {
+    auth.stored = auth.admin; // the margin row is not for the counter
     nav.push.mockClear();
     api.post.mockReset();
     swr.byKey = { "/gold-price": RATE, "/coins?is_active=true&page_size=200": COINS, [COIN_QUOTE_KEY]: COIN_QUOTE };

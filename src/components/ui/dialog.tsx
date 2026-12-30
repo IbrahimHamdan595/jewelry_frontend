@@ -56,7 +56,8 @@ export function Dialog({ open, onClose, title, children, className }: DialogProp
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    // !m-0: a page's space-y-* column gives its children a top margin, which pushed the backdrop off the top edge.
+    <div className="fixed inset-0 !m-0 z-50 flex items-center justify-center">
       {/* The backdrop is not a control: it only catches clicks that land
           outside the dialog. Escape and the close button are the keyboard path. */}
       <div role="presentation" className="absolute inset-0 bg-black/50" onClick={onClose} />

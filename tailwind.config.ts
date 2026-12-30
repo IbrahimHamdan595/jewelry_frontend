@@ -12,6 +12,7 @@ const config: Config = {
         },
         pos: {
           bg: "#0D0C0A",
+          card: "#0D0C0A",
           cream: "#FAF6EF",
           gray: "#AAAAAA",
         },

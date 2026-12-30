@@ -31,8 +31,9 @@ interface QuoteOut {
   karat: string;
   purity_rate: string | number;
   weight_grams: string | number;
-  margin_mode: string;
-  margin_value: string | number;
+  // null for the counter: the margin is confidential
+  margin_mode: string | null;
+  margin_value: string | number | null;
   effective_rate_per_gram: string | number;
   buy_price: string | number;
 }
@@ -630,6 +631,9 @@ function PriceModeToggle({
 
 function QuoteCard({ quote }: { quote: QuoteOut }) {
   const { t } = useLang();
+  const role = useStoredUser()?.role;
+  // Hidden until the role is known, as well as from the counter.
+  const seesMargin = !!role && role !== "CASHIER" && role !== "SALES";
   const perGram = t.products.perGram;
   // The shop's cut: dollars off each gram ("−$2.00/g") or a percentage ("1.50%").
   // A figure that cannot be read is a dash on its own, not "−$—/g".
@@ -644,7 +648,7 @@ function QuoteCard({ quote }: { quote: QuoteOut }) {
     <div className="bg-white/5 border border-white/10 rounded p-4 space-y-1.5 text-xs">
       <Row label={t.posBuyback.spot24k} value={`${formatRate(quote.rate_24k)}${perGram}`} />
       <Row label={t.products.purityRate} value={`${formatRate(quote.purity_rate)}${perGram} (${quote.karat})`} />
-      <Row label={t.posBuyback.buybackMargin} value={margin} />
+      {seesMargin && <Row label={t.posBuyback.buybackMargin} value={margin} />}
       <Row label={t.posBuyback.effective} value={`${formatRate(quote.effective_rate_per_gram)}${perGram}`} />
       <Row
         label={t.posBuyback.paySeller}
