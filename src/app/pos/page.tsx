@@ -1,5 +1,5 @@
 "use client";
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { mutate } from "swr";
 import { LogOut, Coins, Layers } from "lucide-react";
@@ -17,7 +17,8 @@ import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { TodayInBeirut } from "@/components/shared/TodayInBeirut";
 import { api, errorStatus } from "@/lib/api-client";
 import { refusalMessage } from "@/lib/refusals";
-import { logout, getStoredUser } from "@/lib/auth";
+import { logout } from "@/lib/auth";
+import { useStoredUser } from "@/hooks/useStoredUser";
 import { useLang } from "@/context/LanguageContext";
 import { cn, toFiniteNumber } from "@/lib/utils";
 import type { OrderItemKind, ProductLookup, StaleRateAck, UnitPrice } from "@/types/api";
@@ -32,12 +33,7 @@ function pricePath(i: CartItem): string {
 export default function POSPage() {
   const router = useRouter();
   const { t, isRTL } = useLang();
-  const [user, setUser] = useState<ReturnType<typeof getStoredUser>>(null);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setUser(getStoredUser());
-    setMounted(true);
-  }, []);
+  const user = useStoredUser();
 
   const {
     items, addItem, repriceItem, clear, discountPercent,
@@ -204,7 +200,7 @@ export default function POSPage() {
         <div className="ms-auto flex items-center gap-5 shrink-0">
           <div className="hidden md:flex flex-col items-end">
             <TodayInBeirut className="text-pos-gray text-[10px] uppercase tracking-widest" />
-            {mounted && user && (
+            {user && (
               <span className="text-pos-cream text-xs mt-0.5">{user.name}</span>
             )}
           </div>

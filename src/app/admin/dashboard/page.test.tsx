@@ -187,6 +187,10 @@ describe("dashboard — money as decimal strings or numbers (NEX-54)", () => {
     expect(container).not.toHaveTextContent("Infinity");
   });
 
+  it("the Arabic live note names the feed as the gold-price page does", () => {
+    expect(ar.dashboard.liveRate("$85.18")).toBe("السعر المباشر: \u2066$85.18\u2069");
+  });
+
   it("the rate tile shows the rate the stock value used, and the live one beside it only when they differ", () => {
     // An override of 91.00 is in force: the API values the stock at it, while gold_rate_24k stays the feed's last rate.
     const { unmount } = renderWith({ ...EXACT, gold_rate_24k: "85.18", inventory_value: { ...EXACT.inventory_value, rate_24k: "91.00" } });

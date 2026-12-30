@@ -750,7 +750,7 @@ const ar: Translations = {
     todayRevenue: "إيرادات اليوم",
     weekRevenue: "إيرادات 7 أيام",
     goldRate24k: "سعر الذهب 24 قيراط",
-    liveRate: (rate) => `السعر الحالي: \u2066${rate}\u2069`,
+    liveRate: (rate) => `السعر المباشر: \u2066${rate}\u2069`,
     usdPerGram: "دولار / غرام",
     vsLastWeek: "مقارنةً بالأسبوع الماضي",
     topSellers: "الأكثر مبيعًا هذا الأسبوع",

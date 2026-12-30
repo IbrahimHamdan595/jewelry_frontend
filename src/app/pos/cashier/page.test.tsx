@@ -170,7 +170,7 @@ describe("cashier desk", () => {
     expect(screen.getByRole("link", { name: en.cashier.printReceipt })).toHaveAttribute("href", "/pos/receipt/o1");
     expect(screen.queryByRole("button", { name: /^COLLECT/ })).toBeNull();
     expect(screen.queryByRole("button", { name: en.cashier.cancelOrder })).toBeNull();
-    expect(screen.getByText(/^Paid · Sami · /)).toBeInTheDocument();
+    expect(screen.getByText(/^Paid · \u2068Sami\u2069 · /)).toBeInTheDocument();
   });
 
   it("a cancelled order shows why and has no receipt", () => {
@@ -198,6 +198,15 @@ describe("cashier desk", () => {
     expect(names).toHaveLength(2);
     for (const name of names) expect(name.tagName).toBe("BDI");
     expect(names[0].parentElement).toHaveTextContent("محمد العامل · 2 items");
+  });
+
+  it("an Arabic staff name is isolated in the English \"Created by\" and \"Paid\" lines", () => {
+    const staff = { id: "u-s", name: "سامي", email: "s@x.y" };
+    swr.byKey["/orders/o1"] = { ...order, status: "COMPLETED", cashier: staff, paid_at: "2026-09-08T10:05:00Z", paid_by_user: staff };
+    renderPage();
+    openFirst();
+    expect(screen.getByText(/^Created by \u2068سامي\u2069 · /)).toBeInTheDocument();
+    expect(screen.getByText(/^Paid · \u2068سامي\u2069 · /)).toBeInTheDocument();
   });
 
   it("the desk uses the dark badge", () => {

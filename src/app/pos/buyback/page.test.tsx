@@ -9,7 +9,11 @@ import ar from "@/i18n/ar";
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }), usePathname: () => "/pos/buyback" }));
 // Signed in at the till: the header's tabs follow the role, and buybacks are the cashier's.
-vi.mock("@/lib/auth", () => ({ logout: vi.fn(), getStoredUser: () => ({ id: "u", email: "c@x.y", name: "سامي", role: "CASHIER", is_active: true }) }));
+const auth = vi.hoisted(() => {
+  const cashier = { id: "u", email: "c@x.y", name: "سامي", role: "CASHIER", is_active: true };
+  return { cashier, stored: cashier as typeof cashier | null };
+});
+vi.mock("@/lib/auth", () => ({ logout: vi.fn(), getStoredUser: () => auth.stored, restoreUser: () => Promise.resolve(auth.cashier) }));
 
 const swr = vi.hoisted(() => ({ byKey: {} as Record<string, unknown> }));
 vi.mock("swr", () => ({
@@ -67,6 +71,15 @@ const controlOf = (labelText: string) => (screen.getByText(labelText).closest("l
 function answerYes() {
   fireEvent.click(within(screen.getByRole("alertdialog")).getAllByRole("button")[1]);
 }
+
+describe("POS buyback — a tab with a session but no stored user", () => {
+  it("names the user the server gives", async () => {
+    auth.stored = null;
+    renderPage("en");
+    expect(await screen.findByText(auth.cashier.name)).toBeInTheDocument();
+    auth.stored = auth.cashier;
+  });
+});
 
 describe("POS buyback — labels and i18n (NEX-64)", () => {
   beforeEach(() => {

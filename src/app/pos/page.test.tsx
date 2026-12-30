@@ -11,7 +11,8 @@ import ar from "@/i18n/ar";
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }), usePathname: () => "/pos" }));
-vi.mock("@/lib/auth", () => ({ logout: vi.fn(), getStoredUser: () => null, restoreUser: () => Promise.resolve(null) }));
+const auth = vi.hoisted(() => ({ restored: null as unknown }));
+vi.mock("@/lib/auth", () => ({ logout: vi.fn(), getStoredUser: () => null, restoreUser: () => Promise.resolve(auth.restored) }));
 const gold = vi.hoisted(() => ({ rate: undefined as unknown, refresh: vi.fn() }));
 vi.mock("@/hooks/useGoldRate", () => ({
   useGoldRate: () => ({ rate: gold.rate, refresh: gold.refresh, error: undefined, isLoading: false, isValidating: false }),
@@ -287,6 +288,17 @@ describe("POS sell — a failed checkout speaks the UI language", () => {
     api.post.mockRejectedValue(new ApiError(409, detail));
     await checkoutIn("ar", ar);
     expect(await screen.findByText(detail)).toBeInTheDocument();
+  });
+});
+
+describe("POS sell — a tab with a session but no stored user", () => {
+  it("names the user the server gives, and offers an admin the rate refresh", async () => {
+    auth.restored = { id: "u1", email: "a@b.c", name: "Fawaz", role: "ADMIN", is_active: true };
+    gold.rate = { ...RATE.asString, is_stale: true };
+    renderPage();
+    expect(await screen.findByText("Fawaz")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: en.goldRate.refresh }).length).toBeGreaterThan(0);
+    auth.restored = null;
   });
 });
 

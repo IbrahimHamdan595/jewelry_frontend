@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { LogOut, Coins, Layers, Recycle, Sparkles, Scale } from "lucide-react";
@@ -10,7 +10,8 @@ import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { api, apiFetcher, errorMessage, staleRateError } from "@/lib/api-client";
 import { ErrorState } from "@/components/ui/error-state";
 import { formatDecimal, formatGrams, formatRate, formatUSD, KARATS, MISSING_AMOUNT, toFiniteNumber } from "@/lib/utils";
-import { logout, getStoredUser } from "@/lib/auth";
+import { logout } from "@/lib/auth";
+import { useStoredUser } from "@/hooks/useStoredUser";
 import { useStaleRateGuard } from "@/hooks/useStaleRateGuard";
 import { useLang } from "@/context/LanguageContext";
 import { StaleRateAckNotice } from "@/components/shared/StaleRateAckNotice";
@@ -47,12 +48,7 @@ const KIND_OPTIONS: { value: BuybackKind; icon: typeof Recycle }[] = [
 export default function BuybackPage() {
   const router = useRouter();
   const { t } = useLang();
-  const [user, setUser] = useState<ReturnType<typeof getStoredUser>>(null);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setUser(getStoredUser());
-    setMounted(true);
-  }, []);
+  const user = useStoredUser();
 
   const [kind, setKind] = useState<BuybackKind>("PURE_GOLD");
 
@@ -74,7 +70,7 @@ export default function BuybackPage() {
         <div className="ms-auto flex items-center gap-5 shrink-0">
           <div className="hidden md:flex flex-col items-end">
             <TodayInBeirut className="text-pos-gray text-[10px] uppercase tracking-widest" />
-            {mounted && user && (
+            {user && (
               <span className="text-pos-cream text-xs mt-0.5">{user.name}</span>
             )}
           </div>
