@@ -187,6 +187,24 @@ describe("cashier desk", () => {
     expect(screen.getByRole("button", { name: en.cashier.collect("$1,484.00") })).toBeInTheDocument();
   });
 
+  it("an Arabic customer name is isolated, so the English line around it keeps its order", () => {
+    swr.byKey = {
+      list: { items: [{ ...summary, customer_name: "محمد العامل" }], total: 1 },
+      "/orders/o1": { ...order, customer_name: "محمد العامل", customer: { id: "c1", name: "محمد العامل", phone: "03 123 456", email: null } },
+    };
+    renderPage();
+    openFirst();
+    const names = screen.getAllByText("محمد العامل");
+    expect(names).toHaveLength(2);
+    for (const name of names) expect(name.tagName).toBe("BDI");
+    expect(names[0].parentElement).toHaveTextContent("محمد العامل · 2 items");
+  });
+
+  it("the desk uses the dark badge", () => {
+    renderPage();
+    expect(screen.getByText(en.orders.status.PENDING, { selector: "span" })).toHaveClass("text-sky-300");
+  });
+
   it("an empty queue says so", () => {
     swr.byKey.list = { items: [], total: 0, total_revenue: "0", avg_order_value: "0" };
     renderPage();

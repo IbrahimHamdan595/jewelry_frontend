@@ -30,6 +30,12 @@ describe("StatusBadge (NEX-64)", () => {
     expect(badge.className).toMatch(/text-status-(pending|completed|refunded|voided|cancelled)/);
   });
 
+  it.each(STATUSES)("%s on the dark till screens uses a light text colour, not the admin one", (status) => {
+    const { container } = render(<StatusBadge status={status} variant="dark" />);
+    expect(container.querySelector("span")!.className).toMatch(/text-[a-z]+-300/);
+    expect(container.querySelector("span")!.className).not.toMatch(/text-status-/);
+  });
+
   it("a status this build has no name for is shown readably rather than dropped", () => {
     render(<LanguageProvider initialLang="ar"><StatusBadge status={"ON_HOLD" as OrderStatus} /></LanguageProvider>);
     expect(screen.getByText("on hold")).toBeInTheDocument();

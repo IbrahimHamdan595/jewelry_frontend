@@ -29,6 +29,11 @@ describe("ConfirmDialog", () => {
     expect(dialog).toHaveAccessibleDescription("Collect $10 by CASH.");
   });
 
+  it("takes no margin from a spaced column around it, which left a strip above the backdrop", () => {
+    const { container } = renderDialog();
+    expect(container.firstElementChild).toHaveClass("fixed", "inset-0", "!m-0");
+  });
+
   it("Yes confirms; No, Escape and a click outside cancel", () => {
     const { onConfirm, onCancel, container } = renderDialog();
     fireEvent.click(screen.getByRole("button", { name: "Yes, collect" }));

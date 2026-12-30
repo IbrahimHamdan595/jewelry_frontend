@@ -69,7 +69,7 @@ export default function ConfirmationPage() {
           </div>
           <div className="font-serif text-5xl text-gold font-bold">{formatUSD(order.total_usd)}</div>
           <div className="text-pos-gray text-xs">{formatLBP(order.total_lbp)}</div>
-          <div className="flex justify-center"><StatusBadge status={order.status} /></div>
+          <div className="flex justify-center"><StatusBadge status={order.status} variant="dark" /></div>
           <div className="grid grid-cols-2 gap-4 pt-2 border-t border-white/10">
             <div>
               <div className="text-pos-gray text-[10px] uppercase tracking-widest">{t.checkout.items}</div>

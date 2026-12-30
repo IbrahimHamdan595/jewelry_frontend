@@ -152,9 +152,9 @@ export default function CashierPage() {
                     </div>
                     <div className="flex items-center justify-between gap-3 mt-1">
                       <span className="text-pos-gray text-xs truncate">
-                        {o.customer_name ?? t.checkout.walkIn} · {t.checkout.itemCount(o.item_count)}
+                        <bdi>{o.customer_name ?? t.checkout.walkIn}</bdi> · {t.checkout.itemCount(o.item_count)}
                       </span>
-                      <StatusBadge status={o.status} />
+                      <StatusBadge status={o.status} variant="dark" />
                     </div>
                     <div className="text-pos-gray/60 text-[11px] mt-0.5">{c.createdBy(o.cashier.name, formatDateTime(o.created_at))}</div>
                   </button>
@@ -265,7 +265,7 @@ function OrderPanel({ orderId, onChanged, onPaid }: { orderId: string; onChanged
           <p className="text-pos-gray text-xs mt-1">{c.createdBy(order.cashier.name, formatDateTime(order.created_at))}</p>
           {order.customer_name && (
             <p className="text-pos-cream/80 text-sm mt-1">
-              {order.customer_name}
+              <bdi>{order.customer_name}</bdi>
               {order.customer?.phone && <> · <bdi dir="ltr">{order.customer.phone}</bdi></>}
             </p>
           )}
@@ -276,7 +276,7 @@ function OrderPanel({ orderId, onChanged, onPaid }: { orderId: string; onChanged
             <p className="text-pos-gray text-xs mt-1">{c.cancelledBy(order.void_reason)}</p>
           )}
         </div>
-        <StatusBadge status={order.status} />
+        <StatusBadge status={order.status} variant="dark" />
       </div>
 
       <ul className="rounded-xl border border-white/10 divide-y divide-white/5">

@@ -68,7 +68,8 @@ export function ConfirmDialog({
   const Icon = danger ? AlertTriangle : HelpCircle;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+    // !m-0: a page's space-y-* column gives its children a top margin, which pushed the backdrop off the top edge.
+    <div className="fixed inset-0 !m-0 z-[60] flex items-center justify-center p-4">
       <div role="presentation" className={cn("absolute inset-0", dark ? "bg-black/70" : "bg-black/40")} onClick={() => !busy && onCancel()} />
       <div
         ref={panelRef}
