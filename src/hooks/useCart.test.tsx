@@ -60,3 +60,38 @@ describe("CartProvider persistence", () => {
     expect(screen.getByTestId("count")).toHaveTextContent("0");
   });
 });
+
+describe("CartProvider — rescanning a product whose rate moved", () => {
+  beforeEach(() => sessionStorage.clear());
+
+  function Lines() {
+    const { items, addItem } = useCart();
+    const moved = { ...ring, cartId: "r2", goldRate24k: 145.2, unitPrice: 717.5, finalPrice: 717.5 };
+    return (
+      <div>
+        <span data-testid="lines">{items.map((i) => `${i.cartId}:${i.quantity}:${i.goldRate24k}:${i.unitPrice}:${i.finalPrice}`).join("|")}</span>
+        <button onClick={() => addItem(ring)}>old rate</button>
+        <button onClick={() => addItem(moved)}>new rate</button>
+      </div>
+    );
+  }
+  const scan = (...names: string[]) => {
+    render(<CartProvider><Lines /></CartProvider>);
+    names.forEach((n) => fireEvent.click(screen.getByText(n)));
+    return screen.getByTestId("lines").textContent;
+  };
+
+  it("a new rate reprices the line and leaves the quantity alone", () => {
+    expect(scan("old rate", "new rate")).toBe("r1:1:145.2:717.5:717.5");
+  });
+
+  it("a line of two is repriced as two; the next scan at that rate adds one", () => {
+    expect(scan("old rate", "old rate", "new rate")).toBe("r1:2:145.2:717.5:1435");
+    fireEvent.click(screen.getByText("new rate"));
+    expect(screen.getByTestId("lines")).toHaveTextContent("r1:3:145.2:717.5:2152.5");
+  });
+
+  it("the same rate still adds one more", () => {
+    expect(scan("old rate", "old rate")).toBe("r1:2:141.66:700:1400");
+  });
+});

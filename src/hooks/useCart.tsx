@@ -51,6 +51,11 @@ interface CartState {
   total: number;
 }
 
+/** The line at another unit price and rate; its quantity stays. */
+const repriced = (line: CartItem, { goldRate24k, unitPrice }: Pick<CartItem, "goldRate24k" | "unitPrice">): CartItem => ({
+  ...line, goldRate24k, unitPrice, finalPrice: Math.round(unitPrice * line.quantity * 100) / 100,
+});
+
 const CartContext = createContext<CartState | null>(null);
 
 export function CartProvider({
@@ -93,10 +98,15 @@ export function CartProvider({
   // Adding a PRODUCT that's already in the cart bumps its quantity (one scan =
   // one more unit) instead of creating a duplicate row — so selling 12 doesn't
   // mean 12 lines. COIN/OUNCE keep their own rows (added via the dialog).
+  // When the gold rate moved since the line was scanned, the rescan brings the
+  // line to the new price instead: that is what checkout asked the cashier to do.
   const addItem = useCallback((item: CartItem) => {
     setItems((prev) => {
       if (item.kind === "PRODUCT" && item.productId) {
         const existing = prev.find((i) => i.kind === "PRODUCT" && i.productId === item.productId);
+        if (existing && existing.goldRate24k !== item.goldRate24k) {
+          return prev.map((i) => (i.cartId === existing.cartId ? repriced(i, item) : i));
+        }
         if (existing) {
           const cap = capFor(existing);
           const nextQty = Math.min(existing.quantity + item.quantity, cap);
