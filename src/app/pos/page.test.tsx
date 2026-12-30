@@ -11,7 +11,7 @@ import ar from "@/i18n/ar";
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }), usePathname: () => "/pos" }));
-vi.mock("@/lib/auth", () => ({ logout: vi.fn(), getStoredUser: () => null }));
+vi.mock("@/lib/auth", () => ({ logout: vi.fn(), getStoredUser: () => null, restoreUser: () => Promise.resolve(null) }));
 const gold = vi.hoisted(() => ({ rate: undefined as unknown, refresh: vi.fn() }));
 vi.mock("@/hooks/useGoldRate", () => ({
   useGoldRate: () => ({ rate: gold.rate, refresh: gold.refresh, error: undefined, isLoading: false, isValidating: false }),

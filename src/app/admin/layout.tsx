@@ -8,7 +8,8 @@ import {
   TrendingUp, Settings, LogOut, Gem, Tag, Boxes, Truck, Wallet, Menu, X, Scale,
   ClipboardCheck, BookOpen, ScrollText, Banknote, Users, ChevronDown, ArrowLeft,
 } from "lucide-react";
-import { logout, getStoredUser } from "@/lib/auth";
+import { logout } from "@/lib/auth";
+import { useStoredUser } from "@/hooks/useStoredUser";
 import { canAccess, homeFor } from "@/lib/access";
 import { accountingGroups } from "@/components/accounting/nav";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,7 @@ const OWN_BACK_LINK = [/^\/admin\/customers\/[^/]+$/, /^\/admin\/suppliers\/[^/]
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<ReturnType<typeof getStoredUser>>(null);
+  const user = useStoredUser();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { t, isRTL } = useLang();
   // Sections the user opened or closed by hand; the rest are closed, except the one holding the current page.
@@ -31,7 +32,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [entryPath] = useState(pathname);
   const movedOn = useRef(false);
 
-  useEffect(() => { setUser(getStoredUser()); }, []);
   useEffect(() => {
     setSidebarOpen(false);
     if (pathname !== entryPath) movedOn.current = true;

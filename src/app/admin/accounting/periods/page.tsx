@@ -11,7 +11,7 @@ import { TableSkeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api-client";
-import { getStoredUser } from "@/lib/auth";
+import { useStoredUser } from "@/hooks/useStoredUser";
 import { Ltr } from "@/components/shared/Ltr";
 import type { Translations } from "@/i18n/en";
 
@@ -45,8 +45,7 @@ export default function PeriodsPage() {
   const [month, setMonth] = useState(6);
   const [error, setError] = useState<string | null>(null);
   // Open, close, reopen and close-year are admin-only routes; check and preview are open to accountants.
-  const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => { setIsAdmin(getStoredUser()?.role === "ADMIN"); }, []);
+  const isAdmin = useStoredUser()?.role === "ADMIN";
 
   // Per-period close readiness (keyed by period id)
   const [checking, setChecking] = useState<Record<string, ReadinessT>>({});

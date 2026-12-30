@@ -166,6 +166,9 @@ describe("a failed action in Arabic — gold-rate override", () => {
 });
 
 describe("a failed buyback in Arabic", () => {
+  // Signed in, so the only request is the buyback itself.
+  beforeEach(() => sessionStorage.setItem("mz_user", JSON.stringify({ id: "u1", email: "c@x.y", name: "Sami", role: "CASHIER", is_active: true })));
+
   async function record() {
     inArabic(<BuybackPage />);
     const b = ar.posBuyback;

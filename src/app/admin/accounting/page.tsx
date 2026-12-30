@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { AlertTriangle, ArrowRight, Settings as SettingsIcon } from "lucide-react";
 import { apiFetcher } from "@/lib/api-client";
-import { getStoredUser } from "@/lib/auth";
+import { useStoredUser } from "@/hooks/useStoredUser";
 import { canAccess } from "@/lib/access";
 import { firstOfMonth, today } from "@/lib/utils";
 import { useLang } from "@/context/LanguageContext";
@@ -31,8 +30,7 @@ export default function AccountingHome() {
   const { t } = useLang();
   const a = t.accounting;
   const l = a.landing;
-  const [user, setUser] = useState<ReturnType<typeof getStoredUser>>(null);
-  useEffect(() => { setUser(getStoredUser()); }, []);
+  const user = useStoredUser();
 
   const from = firstOfMonth();
   const to = today();
