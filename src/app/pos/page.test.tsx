@@ -240,6 +240,7 @@ describe("POS sell — the stale-rate acknowledgement with rate_24k as a string 
       customer_name: "Rima",
       customer: { name: "Rima", phone: "03 123 456", email: null, notes: null },
       discount_percent: 0,
+      expected_total_usd: "773.38",
       stale_rate_ack: { rate_fetched_at: FETCHED_AT },
     }]);
   });
@@ -286,5 +287,62 @@ describe("POS sell — a failed checkout speaks the UI language", () => {
     api.post.mockRejectedValue(new ApiError(409, detail));
     await checkoutIn("ar", ar);
     expect(await screen.findByText(detail)).toBeInTheDocument();
+  });
+});
+
+describe("POS sell — the server's total differs from the one on screen", () => {
+  const sentence = "The price changed while you were checking out: the screen showed 1909.42, today's price is 1951.60. Refresh and confirm again.";
+  const line = { nameEn: "Twisted Ring", karat: "K21", weightGrams: 5, quantity: 1, goldRate24k: 141.66 };
+  const cart = {
+    discountPercent: 0,
+    items: [
+      { ...line, cartId: "r", kind: "PRODUCT", productId: "p1", code: "FN-21K-0001", unitPrice: 696.74, finalPrice: 696.74 },
+      { ...line, cartId: "c", kind: "COIN", coinTypeId: "c1", code: "LIRA", nameEn: "Lira", quantity: 2, unitPrice: 511.73, finalPrice: 1023.46 },
+    ],
+  };
+  const prices: Record<string, unknown> = {
+    "/products/lookup/FN-21K-0001": { ...LOOKUP, gold_rate_24k: "145.20", final_price: "713.78" },
+    "/coins/c1/price": { gold_rate_24k: "145.20", final_price: "522.21" },
+  };
+  function openDialog() {
+    sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    gold.refresh.mockImplementation(() => { gold.rate = { ...RATE.asNumber, rate_24k: 145.2 }; });
+    renderPage();
+    fillCustomer();
+    fireEvent.click(screen.getByRole("button", { name: en.checkout.checkoutTotal("$1,909.42") }));
+    fireEvent.click(screen.getByRole("button", { name: en.checkout.confirmComplete }));
+  }
+
+  it("sends the total shown; a 409 shows the server's sentence, reprices every line, and the retry sends the new total", async () => {
+    api.get.mockImplementation(async (path) => prices[path] ?? []);
+    api.post.mockRejectedValueOnce(new ApiError(409, sentence)).mockResolvedValueOnce({ id: "o-1" });
+    openDialog();
+
+    const dialog = within(screen.getByRole("dialog"));
+    expect(await dialog.findByText(sentence)).toBeInTheDocument();
+    expect(api.post.mock.calls[0][1]).toMatchObject({ expected_total_usd: "1909.42" });
+    expect(gold.refresh).toHaveBeenCalledTimes(1);
+
+    // 713.78 + 2 × 522.21 = 1758.20; + 11% VAT (193.40) = 1951.60
+    expect(await dialog.findByText("$1,951.60")).toBeInTheDocument();
+    expect(dialog.getByText(sentence)).toBeInTheDocument();
+    expect(dialog.queryByText(en.checkout.priceChanged)).toBeNull();
+    fireEvent.click(await dialog.findByRole("button", { name: en.checkout.confirmComplete }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/pos/confirmation/o-1"));
+    expect(api.post.mock.calls[1][1]).toMatchObject({ expected_total_usd: "1951.60" });
+  });
+
+  it("a price that cannot be read again keeps its line, and the dialog stays usable", async () => {
+    api.get.mockImplementation(async (path) => {
+      if (path === "/coins/c1/price") throw new TypeError("Failed to fetch");
+      return prices[path] ?? [];
+    });
+    api.post.mockRejectedValueOnce(new ApiError(409, sentence));
+    openDialog();
+    await waitFor(() => expect(storedLines()[0]).toMatchObject({ unitPrice: 713.78, goldRate24k: 145.2 }));
+    expect(storedLines()[1]).toMatchObject({ unitPrice: 511.73, goldRate24k: 141.66, quantity: 2 });
+    // The unread line still carries the old rate, so the sale stays blocked with the reason on screen.
+    expect(await screen.findByText(en.checkout.priceChanged)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: en.checkout.backToEdit })).toBeEnabled();
   });
 });

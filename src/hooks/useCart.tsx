@@ -38,6 +38,7 @@ interface CartState {
   items: CartItem[];
   addItem: (item: CartItem) => void;
   updateQuantity: (cartId: string, quantity: number) => void;
+  repriceItem: (cartId: string, price: Pick<CartItem, "goldRate24k" | "unitPrice">) => void;
   removeItem: (cartId: string) => void;
   clear: () => void;
   vatPercent: number;
@@ -131,6 +132,11 @@ export function CartProvider({
     );
   }, []);
 
+  const repriceItem = useCallback<CartState["repriceItem"]>(
+    (cartId, price) => setItems((prev) => prev.map((i) => (i.cartId === cartId ? repriced(i, price) : i))),
+    [],
+  );
+
   const removeItem = useCallback(
     (cartId: string) => setItems((prev) => prev.filter((i) => i.cartId !== cartId)),
     [],
@@ -166,7 +172,7 @@ export function CartProvider({
   return (
     <CartContext.Provider
       value={{
-        items, addItem, updateQuantity, removeItem, clear,
+        items, addItem, updateQuantity, repriceItem, removeItem, clear,
         vatPercent, maxDiscountPercent, discountPercent, setDiscountPercent,
         subtotal, vat, discountAmount, total,
       }}
